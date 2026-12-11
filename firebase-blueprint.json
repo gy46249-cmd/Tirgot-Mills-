@@ -1,0 +1,218 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Player profile, custom game nickname, and online match statistics.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name shown in matches and invite links."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total online wins."
+        },
+        "losses": {
+          "type": "integer",
+          "description": "Total online losses."
+        },
+        "draws": {
+          "type": "integer",
+          "description": "Total online draws."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Player Elo-style rating."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "wins",
+        "losses",
+        "draws",
+        "rating",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MillsRoom": {
+      "title": "MillsRoom",
+      "description": "Real-time Nine Men's Morris multiplayer room and synchronized board state.",
+      "type": "object",
+      "properties": {
+        "hostId": {
+          "type": "string",
+          "description": "UID of the room creator (plays Ivory)."
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Display name of host player."
+        },
+        "guestId": {
+          "type": "string",
+          "description": "UID of guest player (plays Obsidian), empty string while waiting."
+        },
+        "guestName": {
+          "type": "string",
+          "description": "Display name of guest player."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Participant UIDs in the room (1 while waiting, 2 while playing)."
+        },
+        "publicMatch": {
+          "type": "boolean",
+          "description": "True for Quick Match public rooms, false for private friend invite rooms."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "playing", "finished", "abandoned"],
+          "description": "Room lifecycle state."
+        },
+        "allowFlying": {
+          "type": "boolean",
+          "description": "Whether 3-piece flying rule is enabled."
+        },
+        "board": {
+          "type": "array",
+          "description": "24-element board state where each element is '', 'IVORY', or 'OBSIDIAN'."
+        },
+        "currentPlayer": {
+          "type": "string",
+          "enum": ["IVORY", "OBSIDIAN"],
+          "description": "Player whose turn it currently is."
+        },
+        "ivoryInHand": {
+          "type": "integer",
+          "description": "Remaining unplaced pieces for Ivory."
+        },
+        "obsidianInHand": {
+          "type": "integer",
+          "description": "Remaining unplaced pieces for Obsidian."
+        },
+        "ivoryCaptured": {
+          "type": "integer",
+          "description": "Ivory pieces captured so far."
+        },
+        "obsidianCaptured": {
+          "type": "integer",
+          "description": "Obsidian pieces captured so far."
+        },
+        "mustRemove": {
+          "type": "boolean",
+          "description": "True if current player just formed a mill and must capture an opponent piece."
+        },
+        "movesSinceCapture": {
+          "type": "integer",
+          "description": "Half-moves since last capture during moving phase."
+        },
+        "moveCount": {
+          "type": "integer",
+          "description": "Total moves played."
+        },
+        "lastMoveFrom": {
+          "type": "integer",
+          "description": "Previous vertex index (-1 if none)."
+        },
+        "lastMoveTo": {
+          "type": "integer",
+          "description": "Destination/placed vertex index (-1 if none)."
+        },
+        "winner": {
+          "type": "string",
+          "enum": ["", "IVORY", "OBSIDIAN"],
+          "description": "Winner side or empty string."
+        },
+        "drawMatch": {
+          "type": "boolean",
+          "description": "True if match ended in a draw."
+        },
+        "winReason": {
+          "type": "string",
+          "description": "Human-readable end-of-game reason."
+        },
+        "lastEmote": {
+          "type": "string",
+          "description": "Most recent quick reaction emote."
+        },
+        "lastEmoteBy": {
+          "type": "string",
+          "description": "UID of player who sent lastEmote."
+        },
+        "rematchRoomId": {
+          "type": "string",
+          "description": "Room ID created for rematch."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of room creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest move or update."
+        }
+      },
+      "required": [
+        "hostId",
+        "hostName",
+        "guestId",
+        "guestName",
+        "memberUids",
+        "publicMatch",
+        "status",
+        "allowFlying",
+        "board",
+        "currentPlayer",
+        "ivoryInHand",
+        "obsidianInHand",
+        "ivoryCaptured",
+        "obsidianCaptured",
+        "mustRemove",
+        "movesSinceCapture",
+        "moveCount",
+        "lastMoveFrom",
+        "lastMoveTo",
+        "winner",
+        "drawMatch",
+        "winReason",
+        "lastEmote",
+        "lastEmoteBy",
+        "rematchRoomId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Per-user profile and online match statistics."
+    },
+    "/rooms/{roomId}": {
+      "schema": {
+        "$ref": "#/entities/MillsRoom"
+      },
+      "description": "Real-time Nine Men's Morris multiplayer rooms keyed by invite code."
+    }
+  }
+}

@@ -1,0 +1,206 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             isValidId(data.userId) &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 24 &&
+             data.wins is int && data.wins >= 0 &&
+             data.losses is int && data.losses >= 0 &&
+             data.draws is int && data.draws >= 0 &&
+             data.rating is int && data.rating >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoom(data) {
+      return data.hostId is string && isValidId(data.hostId) &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 24 &&
+             data.guestId is string && data.guestId.size() <= 128 &&
+             data.guestName is string && data.guestName.size() <= 24 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+             data.memberUids[0] is string &&
+             data.publicMatch is bool &&
+             data.status in ['waiting', 'playing', 'finished', 'abandoned'] &&
+             data.allowFlying is bool &&
+             data.board is list && data.board.size() == 24 &&
+             data.board[0] is string &&
+             data.currentPlayer in ['IVORY', 'OBSIDIAN'] &&
+             data.ivoryInHand is int && data.ivoryInHand >= 0 && data.ivoryInHand <= 9 &&
+             data.obsidianInHand is int && data.obsidianInHand >= 0 && data.obsidianInHand <= 9 &&
+             data.ivoryCaptured is int && data.ivoryCaptured >= 0 && data.ivoryCaptured <= 9 &&
+             data.obsidianCaptured is int && data.obsidianCaptured >= 0 && data.obsidianCaptured <= 9 &&
+             data.mustRemove is bool &&
+             data.movesSinceCapture is int && data.movesSinceCapture >= 0 && data.movesSinceCapture <= 100 &&
+             data.moveCount is int && data.moveCount >= 0 && data.moveCount <= 1000 &&
+             data.lastMoveFrom is int && data.lastMoveFrom >= -1 && data.lastMoveFrom <= 23 &&
+             data.lastMoveTo is int && data.lastMoveTo >= -1 && data.lastMoveTo <= 23 &&
+             data.winner in ['', 'IVORY', 'OBSIDIAN'] &&
+             data.drawMatch is bool &&
+             data.winReason is string && data.winReason.size() <= 160 &&
+             data.lastEmote is string && data.lastEmote.size() <= 32 &&
+             data.lastEmoteBy is string && data.lastEmoteBy.size() <= 128 &&
+             data.rematchRoomId is string && data.rematchRoomId.size() <= 32 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function roomKeys() {
+      return [
+        'hostId', 'hostName', 'guestId', 'guestName', 'memberUids',
+        'publicMatch', 'status', 'allowFlying', 'board', 'currentPlayer',
+        'ivoryInHand', 'obsidianInHand', 'ivoryCaptured', 'obsidianCaptured',
+        'mustRemove', 'movesSinceCapture', 'moveCount', 'lastMoveFrom', 'lastMoveTo',
+        'winner', 'drawMatch', 'winReason', 'lastEmote', 'lastEmoteBy',
+        'rematchRoomId', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'wins', 'losses', 'draws', 'rating', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'wins', 'losses', 'draws', 'rating', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'wins', 'losses', 'draws', 'rating', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /rooms/{roomId} {
+      // Any signed-in user with a known room code can join/watch that specific room
+      allow get: if isSignedIn() && isValidId(roomId);
+
+      // List queries strictly restricted to either open public matchmaking rooms or rooms user belongs to
+      allow list: if isSignedIn() &&
+                     ((existing().status == 'waiting' && existing().publicMatch == true) ||
+                      (request.auth.uid in existing().memberUids));
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().keys().hasAll(roomKeys()) &&
+                       incoming().keys().hasOnly(roomKeys()) &&
+                       isValidRoom(incoming()) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().guestId == '' &&
+                       incoming().guestName == '' &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().status == 'waiting' &&
+                       incoming().winner == '' &&
+                       incoming().drawMatch == false &&
+                       incoming().moveCount == 0 &&
+                       incoming().rematchRoomId == '';
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidRoom(incoming()) &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().hostName == existing().hostName &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().allowFlying == existing().allowFlying &&
+                       incoming().publicMatch == existing().publicMatch &&
+                       (
+                         // Action 1: Guest joins a waiting room
+                         (
+                           existing().status == 'waiting' &&
+                           existing().guestId == '' &&
+                           request.auth.uid != existing().hostId &&
+                           incoming().guestId == request.auth.uid &&
+                           incoming().guestName.size() >= 1 &&
+                           incoming().memberUids.size() == 2 &&
+                           incoming().memberUids[0] == existing().hostId &&
+                           incoming().memberUids[1] == request.auth.uid &&
+                           incoming().status == 'playing' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'guestId', 'guestName', 'memberUids', 'status', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Active participant makes a move or resigns during playing
+                         (
+                           existing().status == 'playing' &&
+                           request.auth.uid in existing().memberUids &&
+                           incoming().guestId == existing().guestId &&
+                           incoming().guestName == existing().guestName &&
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().status in ['playing', 'finished', 'abandoned'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'board', 'currentPlayer', 'ivoryInHand', 'obsidianInHand',
+                             'ivoryCaptured', 'obsidianCaptured', 'mustRemove', 'movesSinceCapture',
+                             'moveCount', 'lastMoveFrom', 'lastMoveTo', 'winner', 'drawMatch',
+                             'winReason', 'status', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: Active participant sends a quick emote during playing or finished
+                         (
+                           existing().status in ['playing', 'finished'] &&
+                           request.auth.uid in existing().memberUids &&
+                           incoming().lastEmoteBy == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'lastEmote', 'lastEmoteBy', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 4: Participant links a rematch room once after match ends
+                         (
+                           existing().status in ['finished', 'abandoned'] &&
+                           existing().rematchRoomId == '' &&
+                           request.auth.uid in existing().memberUids &&
+                           incoming().rematchRoomId.size() >= 4 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'rematchRoomId', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 5: Host cancels their own waiting room
+                         (
+                           existing().status == 'waiting' &&
+                           request.auth.uid == existing().hostId &&
+                           incoming().status == 'abandoned' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'winReason', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       existing().hostId == request.auth.uid &&
+                       existing().status == 'waiting';
+    }
+  }
+}

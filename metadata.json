@@ -1,0 +1,6 @@
+{
+  "name": "Mills",
+  "description": "Classic Nine Men's Morris strategy board game with local pass-and-play and smart AI opponents.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Mills</string>
+    <string name="nav_home_title">Nine Men\'s Morris</string>
+    <string name="mode_vs_ai">Play vs Computer</string>
+    <string name="mode_pass_play">Pass &amp; Play (2P)</string>
+    <string name="how_to_play">How to Play</string>
+    <string name="new_game">New Game</string>
+    <string name="undo_move">Undo</string>
+    <string name="reset_board">Restart</string>
+    <string name="player_ivory">Ivory</string>
+    <string name="player_obsidian">Obsidian</string>
+    <string name="player_ai">Bot</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="play_with_friend">Play with Friend</string>
+    <string name="quick_match">Online Quick Match</string>
+</resources>
