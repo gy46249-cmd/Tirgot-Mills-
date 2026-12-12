@@ -235,6 +235,15 @@ private fun OfflineOnlyShell(
         showSignInSheet = false
         onAuthSuccess()
       },
+      onPlayOfflineFallback = {
+        showSignInSheet = false
+        offlineVm.startNewGame(
+          mode = com.example.game.GameMode.VS_AI,
+          difficulty = com.example.game.AiDifficulty.MEDIUM,
+          humanPlayer = com.example.game.Player.IVORY,
+        )
+        navController.navigate(ROUTE_OFFLINE_GAME) { launchSingleTop = true }
+      },
     )
   }
 

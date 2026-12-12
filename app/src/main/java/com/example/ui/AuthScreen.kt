@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -79,6 +80,10 @@ private fun resolveWebClientId(context: Context): String? {
   } catch (_: Exception) {
     null
   }
+}
+
+fun isGoogleSignInConfigured(context: Context): Boolean {
+  return resolveWebClientId(context) != null
 }
 
 fun attemptAutoSignIn(
@@ -162,17 +167,77 @@ fun onGoogleSignInClicked(
         onAuthError("Unexpected credential type returned")
       }
     } catch (e: GetCredentialCancellationException) {
-      Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-      onAuthCancelled("Sign-in was cancelled. Please select a Google account to play online.")
+      val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() } ?: e.message.orEmpty()
+      Log.w("Auth", "GetSignInWithGoogleOption cancelled: $detail", e)
+      val userActuallyCancelled =
+        detail.contains("cancelled by the user", ignoreCase = true) ||
+          detail.contains("canceled by the user", ignoreCase = true)
+      if (!userActuallyCancelled) {
+        // Play Services occasionally wraps config/One-Tap issues in cancellation; try GetGoogleIdOption picker
+        tryGoogleIdFallback(
+          activity = activity,
+          credentialManager = credentialManager,
+          clientId = clientId,
+          onAuthSuccess = onAuthSuccess,
+          onAuthError = { fallbackMsg ->
+            val hint = detail.ifBlank { fallbackMsg }
+            onAuthCancelled("Sign-in could not complete ($hint). Please choose a Google account.")
+          },
+        )
+      } else {
+        onAuthCancelled("Sign-in was cancelled. Please select a Google account to play online.")
+      }
     } catch (e: NoCredentialException) {
-      Log.w("Auth", "No Google account available for Credential Manager: ${e.message}", e)
-      onAuthError("No Google account found on this device. Add a Google account in Settings to play online.")
+      Log.w("Auth", "NoCredentialException on GetSignInWithGoogleOption, trying GetGoogleIdOption", e)
+      tryGoogleIdFallback(
+        activity = activity,
+        credentialManager = credentialManager,
+        clientId = clientId,
+        onAuthSuccess = onAuthSuccess,
+        onAuthError = onAuthError,
+      )
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       Log.e("Auth", "Google Sign-In failed", e)
-      onAuthError(e.localizedMessage ?: "Sign in failed. Please try again.")
+      val detail = (e as? androidx.credentials.exceptions.GetCredentialException)?.errorMessage?.toString()
+      onAuthError(detail?.takeIf { it.isNotBlank() } ?: e.localizedMessage ?: "Sign in failed. Please try again.")
     }
+  }
+}
+
+private suspend fun tryGoogleIdFallback(
+  activity: Activity,
+  credentialManager: CredentialManager,
+  clientId: String,
+  onAuthSuccess: () -> Unit,
+  onAuthError: (String) -> Unit,
+) {
+  try {
+    val fallbackOption =
+      GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setServerClientId(clientId)
+        .setAutoSelectEnabled(false)
+        .build()
+    val fallbackRequest = GetCredentialRequest.Builder().addCredentialOption(fallbackOption).build()
+    val cred = credentialManager.getCredential(activity, fallbackRequest).credential
+    if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+      val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+      Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+      onAuthSuccess()
+    } else {
+      onAuthError("Unexpected credential type returned")
+    }
+  } catch (e: GetCredentialCancellationException) {
+    onAuthError("Sign-in was cancelled. Please select a Google account to play online.")
+  } catch (e: NoCredentialException) {
+    onAuthError("No Google account found on this device. Add a Google account in Settings to play online.")
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    val detail = (e as? androidx.credentials.exceptions.GetCredentialException)?.errorMessage?.toString()
+    onAuthError(detail?.takeIf { it.isNotBlank() } ?: e.localizedMessage ?: "Sign in failed.")
   }
 }
 
@@ -201,7 +266,10 @@ fun GoogleSignInSheet(
   pendingInviteCode: String?,
   onDismiss: () -> Unit,
   onAuthSuccess: () -> Unit,
+  onPlayOfflineFallback: (() -> Unit)? = null,
 ) {
+  val context = LocalContext.current
+  val signInConfigured = remember(context) { isGoogleSignInConfigured(context) }
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -229,18 +297,57 @@ fun GoogleSignInSheet(
         }
       }
 
-      Text(
-        text =
-          if (!pendingInviteCode.isNullOrBlank()) {
-            "Sign in with Google to join Room $pendingInviteCode and play live with your friend."
-          } else {
-            "Sign in with Google to create invite links, challenge friends live, and save your rating & win streak."
-          },
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+      if (signInConfigured) {
+        Text(
+          text =
+            if (!pendingInviteCode.isNullOrBlank()) {
+              "Sign in with Google to join Room $pendingInviteCode and play live with your friend."
+            } else {
+              "Sign in with Google to create invite links, challenge friends live, and save your rating & win streak."
+            },
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
-      GoogleSignInButton(onAuthSuccess = onAuthSuccess)
+        GoogleSignInButton(onAuthSuccess = onAuthSuccess)
+      } else {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text =
+              "Online sign-in is not configured in this standalone build. Add GOOGLE_SERVICES_JSON to GitHub Secrets (or download the APK from AI Studio) to enable Google Sign-In & Live Multiplayer.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(14.dp),
+          )
+        }
+
+        if (onPlayOfflineFallback != null) {
+          Button(
+            onClick = onPlayOfflineFallback,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+          ) {
+            Text(
+              text = "Play Offline",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+        } else {
+          OutlinedButton(
+            onClick = onDismiss,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+          ) {
+            Text("Close")
+          }
+        }
+      }
 
       Spacer(modifier = Modifier.height(12.dp))
     }
@@ -255,8 +362,27 @@ fun GoogleSignInButton(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val credentialManager = remember(context) { CredentialManager.create(context) }
+  val signInConfigured = remember(context) { isGoogleSignInConfigured(context) }
   var isLoading by remember { mutableStateOf(false) }
   var errorText by remember { mutableStateOf<String?>(null) }
+
+  if (!signInConfigured) {
+    Surface(
+      shape = RoundedCornerShape(12.dp),
+      color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      modifier = modifier.fillMaxWidth(),
+    ) {
+      Text(
+        text =
+          "Online sign-in requires google-services.json in the build (set GOOGLE_SERVICES_JSON in GitHub Secrets or install from AI Studio).",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(12.dp),
+      )
+    }
+    return
+  }
 
   Column(
     modifier = modifier.fillMaxWidth(),
