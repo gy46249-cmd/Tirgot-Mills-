@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -28,8 +30,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +51,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -54,7 +59,9 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.auth
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -63,6 +70,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+private const val EXPECTED_CERT_HASH = "51b9ec3475fce079ae98a846abcff20e95d556cc"
 
 private tailrec fun Context?.findActivity(): Activity? =
   when (this) {
@@ -77,6 +86,27 @@ private fun resolveWebClientId(context: Context): String? {
     val resId =
       context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
     if (resId != 0) context.getString(resId).trim().takeIf { it.isNotEmpty() } else null
+  } catch (_: Exception) {
+    null
+  }
+}
+
+@Suppress("DEPRECATION")
+private fun getAppSigningSha1Hex(context: Context): String? {
+  return try {
+    val pm = context.packageManager
+    val sigBytes =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val pkgInfo = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        val info = pkgInfo.signingInfo ?: return null
+        val certs = if (info.hasMultipleSigners()) info.apkContentsSigners else info.signingCertificateHistory
+        certs?.firstOrNull()?.toByteArray()
+      } else {
+        val pkgInfo = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        pkgInfo.signatures?.firstOrNull()?.toByteArray()
+      } ?: return null
+    val digest = MessageDigest.getInstance("SHA-1").digest(sigBytes)
+    digest.joinToString("") { "%02x".format(it) }
   } catch (_: Exception) {
     null
   }
@@ -97,6 +127,18 @@ fun attemptAutoSignIn(
     if (Firebase.auth.currentUser != null) {
       onAuthSuccess()
       return@launch
+    }
+    try {
+      val pending = Firebase.auth.pendingAuthResult
+      if (pending != null) {
+        pending.await()
+        onAuthSuccess()
+        return@launch
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      // Ignore stale pending auth errors on cold start
     }
     val activity = context.findActivity() ?: run {
       onUnauthenticated()
@@ -173,26 +215,24 @@ fun onGoogleSignInClicked(
         detail.contains("cancelled by the user", ignoreCase = true) ||
           detail.contains("canceled by the user", ignoreCase = true)
       if (!userActuallyCancelled) {
-        // Play Services occasionally wraps config/One-Tap issues in cancellation; try GetGoogleIdOption picker
-        tryGoogleIdFallback(
+        tryGoogleIdAndBrowserFallback(
           activity = activity,
           credentialManager = credentialManager,
           clientId = clientId,
+          primaryDetail = detail,
           onAuthSuccess = onAuthSuccess,
-          onAuthError = { fallbackMsg ->
-            val hint = detail.ifBlank { fallbackMsg }
-            onAuthCancelled("Sign-in could not complete ($hint). Please choose a Google account.")
-          },
+          onAuthError = onAuthCancelled,
         )
       } else {
         onAuthCancelled("Sign-in was cancelled. Please select a Google account to play online.")
       }
     } catch (e: NoCredentialException) {
-      Log.w("Auth", "NoCredentialException on GetSignInWithGoogleOption, trying GetGoogleIdOption", e)
-      tryGoogleIdFallback(
+      Log.w("Auth", "NoCredentialException on GetSignInWithGoogleOption, trying fallback", e)
+      tryGoogleIdAndBrowserFallback(
         activity = activity,
         credentialManager = credentialManager,
         clientId = clientId,
+        primaryDetail = e.errorMessage?.toString() ?: "NoCredential",
         onAuthSuccess = onAuthSuccess,
         onAuthError = onAuthError,
       )
@@ -200,19 +240,30 @@ fun onGoogleSignInClicked(
       throw e
     } catch (e: Exception) {
       Log.e("Auth", "Google Sign-In failed", e)
-      val detail = (e as? androidx.credentials.exceptions.GetCredentialException)?.errorMessage?.toString()
-      onAuthError(detail?.takeIf { it.isNotBlank() } ?: e.localizedMessage ?: "Sign in failed. Please try again.")
+      val detail = (e as? GetCredentialException)?.errorMessage?.toString()
+      val msg = detail?.takeIf { it.isNotBlank() } ?: e.localizedMessage.orEmpty()
+      tryGoogleIdAndBrowserFallback(
+        activity = activity,
+        credentialManager = credentialManager,
+        clientId = clientId,
+        primaryDetail = msg,
+        onAuthSuccess = onAuthSuccess,
+        onAuthError = onAuthError,
+      )
     }
   }
 }
 
-private suspend fun tryGoogleIdFallback(
+private suspend fun tryGoogleIdAndBrowserFallback(
   activity: Activity,
   credentialManager: CredentialManager,
   clientId: String,
+  primaryDetail: String,
   onAuthSuccess: () -> Unit,
   onAuthError: (String) -> Unit,
 ) {
+  var fallbackDetail = ""
+  var userCancelledPicker = false
   try {
     val fallbackOption =
       GetGoogleIdOption.Builder()
@@ -226,18 +277,88 @@ private suspend fun tryGoogleIdFallback(
       val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
       Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
       onAuthSuccess()
-    } else {
-      onAuthError("Unexpected credential type returned")
+      return
     }
   } catch (e: GetCredentialCancellationException) {
-    onAuthError("Sign-in was cancelled. Please select a Google account to play online.")
+    val msg = e.errorMessage?.toString()?.takeIf { it.isNotBlank() } ?: e.message.orEmpty()
+    userCancelledPicker =
+      msg.contains("cancelled by the user", ignoreCase = true) ||
+        msg.contains("canceled by the user", ignoreCase = true)
+    fallbackDetail = msg
   } catch (e: NoCredentialException) {
-    onAuthError("No Google account found on this device. Add a Google account in Settings to play online.")
+    fallbackDetail = e.errorMessage?.toString() ?: "No Google account available"
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {
-    val detail = (e as? androidx.credentials.exceptions.GetCredentialException)?.errorMessage?.toString()
-    onAuthError(detail?.takeIf { it.isNotBlank() } ?: e.localizedMessage ?: "Sign in failed.")
+    fallbackDetail = (e as? GetCredentialException)?.errorMessage?.toString() ?: e.localizedMessage.orEmpty()
+  }
+
+  if (userCancelledPicker) {
+    onAuthError("Sign-in was cancelled. Please select a Google account to play online.")
+    return
+  }
+
+  // Fallback to Firebase OAuth Chrome Custom Tab Google Sign-In when Play Services Credential Manager fails (e.g. [16] Account reauth failed)
+  signInWithGoogleBrowser(
+    activity = activity,
+    priorHint = primaryDetail.ifBlank { fallbackDetail },
+    onAuthSuccess = onAuthSuccess,
+    onAuthError = onAuthError,
+  )
+}
+
+fun launchGoogleBrowserSignIn(
+  context: Context,
+  scope: CoroutineScope,
+  onAuthSuccess: () -> Unit,
+  onAuthError: (String) -> Unit,
+) {
+  val activity = context.findActivity() ?: run {
+    onAuthError("Unable to open browser sign-in without an Activity context")
+    return
+  }
+  scope.launch {
+    signInWithGoogleBrowser(
+      activity = activity,
+      priorHint = "",
+      onAuthSuccess = onAuthSuccess,
+      onAuthError = onAuthError,
+    )
+  }
+}
+
+private suspend fun signInWithGoogleBrowser(
+  activity: Activity,
+  priorHint: String,
+  onAuthSuccess: () -> Unit,
+  onAuthError: (String) -> Unit,
+) {
+  try {
+    val pending = Firebase.auth.pendingAuthResult
+    if (pending != null) {
+      pending.await()
+      onAuthSuccess()
+      return
+    }
+    val provider =
+      OAuthProvider.newBuilder("google.com")
+        .addCustomParameter("prompt", "select_account")
+        .build()
+    Firebase.auth.startActivityForSignInWithProvider(activity, provider).await()
+    onAuthSuccess()
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    Log.e("Auth", "Browser Google Sign-In failed", e)
+    val sha1 = getAppSigningSha1Hex(activity)
+    val shaNote =
+      if (sha1 != null && !sha1.equals(EXPECTED_CERT_HASH, ignoreCase = true)) {
+        "\nAPK SHA-1 mismatch ($sha1). Ensure debug.keystore.base64 is pushed to GitHub."
+      } else {
+        ""
+      }
+    val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: priorHint.ifBlank { "Sign-in failed." }
+    onAuthError("$msg$shaNote")
   }
 }
 
@@ -310,6 +431,19 @@ fun GoogleSignInSheet(
         )
 
         GoogleSignInButton(onAuthSuccess = onAuthSuccess)
+
+        if (onPlayOfflineFallback != null) {
+          TextButton(
+            onClick = onPlayOfflineFallback,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              text = "Play Offline Instead",
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
       } else {
         Surface(
           shape = RoundedCornerShape(14.dp),
@@ -365,6 +499,24 @@ fun GoogleSignInButton(
   val signInConfigured = remember(context) { isGoogleSignInConfigured(context) }
   var isLoading by remember { mutableStateOf(false) }
   var errorText by remember { mutableStateOf<String?>(null) }
+
+  LaunchedEffect(signInConfigured) {
+    if (!signInConfigured) return@LaunchedEffect
+    try {
+      val pending = Firebase.auth.pendingAuthResult
+      if (pending != null) {
+        isLoading = true
+        pending.await()
+        isLoading = false
+        onAuthSuccess()
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      isLoading = false
+      errorText = e.localizedMessage ?: "Sign in failed."
+    }
+  }
 
   if (!signInConfigured) {
     Surface(
@@ -450,6 +602,35 @@ fun GoogleSignInButton(
           text = "Sign in with Google",
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
+        )
+      }
+    }
+
+    if (errorText != null && !isLoading) {
+      OutlinedButton(
+        onClick = {
+          errorText = null
+          isLoading = true
+          launchGoogleBrowserSignIn(
+            context = context,
+            scope = scope,
+            onAuthSuccess = {
+              isLoading = false
+              onAuthSuccess()
+            },
+            onAuthError = { msg ->
+              isLoading = false
+              errorText = msg
+            },
+          )
+        },
+        shape = RoundedCornerShape(28.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("google_browser_sign_in_button"),
+      ) {
+        Text(
+          text = "Continue with Google in Browser",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.SemiBold,
         )
       }
     }
