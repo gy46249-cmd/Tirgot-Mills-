@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.CheckCircle
@@ -91,7 +92,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.ALL_ACHIEVEMENTS
 import com.example.data.AVATAR_PRESETS
 import com.example.data.AchievementDef
-import com.example.data.COUNTRY_OPTIONS
 import com.example.data.MillsProgression
 import com.example.data.MillsSettings
 import com.example.data.RecentGameRecord
@@ -1094,6 +1094,7 @@ fun EditProfileModal(
   var nameText by remember { mutableStateOf(initialName) }
   var selectedFlag by remember { mutableStateOf(initialFlag) }
   var selectedAvatar by remember { mutableIntStateOf(initialAvatarIndex) }
+  var showCountryPicker by remember { mutableStateOf(false) }
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -1140,28 +1141,47 @@ fun EditProfileModal(
         }
 
         Text("Country", style = MaterialTheme.typography.labelMedium)
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .clickable { showCountryPicker = true }
+              .testTag("edit_profile_country_button"),
         ) {
-          COUNTRY_OPTIONS.forEach { option ->
-            val selected = option.flag == selectedFlag
-            Surface(
-              shape = RoundedCornerShape(10.dp),
-              color =
-                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                else Color.Transparent,
-              border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
-              modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { selectedFlag = option.flag },
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(option.flag, fontSize = 16.sp)
-                Text(option.name, style = MaterialTheme.typography.labelSmall)
-              }
+              Text(selectedFlag, fontSize = 20.sp)
+              Text(
+                text = countryNameForFlag(selectedFlag),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+              )
+            }
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+              Text(
+                text = "All Countries",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Choose country",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+              )
             }
           }
         }
@@ -1191,4 +1211,15 @@ fun EditProfileModal(
       }
     },
   )
+
+  if (showCountryPicker) {
+    CountryPickerDialog(
+      selectedFlag = selectedFlag,
+      onDismiss = { showCountryPicker = false },
+      onSelectCountry = { option ->
+        selectedFlag = option.flag
+        showCountryPicker = false
+      },
+    )
+  }
 }

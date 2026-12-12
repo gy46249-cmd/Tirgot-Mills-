@@ -15,6 +15,7 @@ import com.example.game.MillsAi
 import com.example.game.MillsEngine
 import com.example.game.Player
 import com.example.game.SoundCue
+import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -269,8 +270,12 @@ class OfflineMillsViewModel(
     viewModelScope.launch { prefsRepo.selectOrBuyBoardSkin(skin) }
   }
 
+  fun setThemeMode(mode: AppThemeMode) {
+    viewModelScope.launch { prefsRepo.setThemeMode(mode) }
+  }
+
   fun cycleThemeMode() {
-    viewModelScope.launch { prefsRepo.cycleThemeMode(settings.value.darkThemeOverride) }
+    viewModelScope.launch { prefsRepo.cycleThemeMode(settings.value.themeMode) }
   }
 
   fun addFriend(uid: String, name: String, flag: String, avatarIndex: Int, elo: Int) {

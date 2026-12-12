@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         )
 
       MillsTheme(
-        darkThemeOverride = settings.darkThemeOverride,
+        themeMode = settings.themeMode,
         boardSkin = settings.boardSkin,
       ) {
         AppContent(
@@ -179,6 +179,7 @@ private fun OfflineOnlyShell(
       HomeScreen(
         isSignedIn = false,
         currentUserId = null,
+        userEmail = null,
         userProfile = null,
         displayName = settings.localPlayerName,
         myRooms = emptyList(),
@@ -218,6 +219,7 @@ private fun OfflineOnlyShell(
         onOpenRules = { showRulesSheet = true },
         onToggleAllowFlying = { offlineVm.setAllowFlying(it) },
         onToggleHaptics = { offlineVm.toggleHaptics() },
+        onSelectThemeMode = { offlineVm.setThemeMode(it) },
         onCycleTheme = { offlineVm.cycleThemeMode() },
         onSignOut = {},
       )
@@ -337,6 +339,7 @@ private fun AuthenticatedMillsApp(
       HomeScreen(
         isSignedIn = true,
         currentUserId = currentUserId,
+        userEmail = Firebase.auth.currentUser?.email,
         userProfile = userProfile,
         displayName = displayName,
         myRooms = myRooms,
@@ -395,6 +398,7 @@ private fun AuthenticatedMillsApp(
         onOpenRules = { showRulesSheet = true },
         onToggleAllowFlying = { viewModel.setAllowFlying(it) },
         onToggleHaptics = { viewModel.toggleHaptics() },
+        onSelectThemeMode = { viewModel.setThemeMode(it) },
         onCycleTheme = { viewModel.cycleThemeMode() },
         onSignOut = {
           viewModel.leaveOnlineRoom()

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.game.AiDifficulty
+import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -18,7 +19,8 @@ private val Context.millsDataStore by preferencesDataStore(name = "mills_prefs")
 data class MillsSettings(
   val hapticsEnabled: Boolean = true,
   val allowFlying: Boolean = true,
-  val darkThemeOverride: Boolean? = true, // true = CoolPlay Slate & Wood, false = Warm Light Wood
+  val themeMode: AppThemeMode = AppThemeMode.DARK,
+  val darkThemeOverride: Boolean? = true, // true = Dark/Saffron, false = Warm Light Wood
   val aiWins: Int = 0,
   val aiLosses: Int = 0,
   val aiDraws: Int = 0,
@@ -70,7 +72,8 @@ class PreferencesRepository(private val context: Context) {
   private object Keys {
     val HAPTICS = booleanPreferencesKey("haptics_enabled")
     val ALLOW_FLYING = booleanPreferencesKey("allow_flying")
-    val THEME_MODE = intPreferencesKey("theme_mode") // 1 = slate dark, 2 = warm light
+    val THEME_MODE = intPreferencesKey("theme_mode") // legacy key
+    val APP_THEME_MODE = stringPreferencesKey("app_theme_mode_v2") // dark | saffron | light
     val AI_WINS = intPreferencesKey("ai_wins")
     val AI_LOSSES = intPreferencesKey("ai_losses")
     val AI_DRAWS = intPreferencesKey("ai_draws")
@@ -101,15 +104,14 @@ class PreferencesRepository(private val context: Context) {
 
   val settingsFlow: Flow<MillsSettings> =
     context.millsDataStore.data.map { prefs ->
-      val themeCode = prefs[Keys.THEME_MODE] ?: 1
+      val rawTheme = prefs[Keys.APP_THEME_MODE]
+      val resolvedTheme =
+        if (rawTheme == null) AppThemeMode.DARK else AppThemeMode.fromId(rawTheme)
       MillsSettings(
         hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
         allowFlying = prefs[Keys.ALLOW_FLYING] ?: true,
-        darkThemeOverride =
-          when (themeCode) {
-            2 -> false
-            else -> true
-          },
+        themeMode = resolvedTheme,
+        darkThemeOverride = resolvedTheme != AppThemeMode.LIGHT,
         aiWins = prefs[Keys.AI_WINS] ?: 0,
         aiLosses = prefs[Keys.AI_LOSSES] ?: 0,
         aiDraws = prefs[Keys.AI_DRAWS] ?: 0,
@@ -272,9 +274,18 @@ class PreferencesRepository(private val context: Context) {
     return succeeded
   }
 
-  suspend fun cycleThemeMode(currentDarkOverride: Boolean?) {
-    val nextCode = if (currentDarkOverride == false) 1 else 2
-    context.millsDataStore.edit { it[Keys.THEME_MODE] = nextCode }
+  suspend fun setThemeMode(mode: AppThemeMode) {
+    context.millsDataStore.edit { it[Keys.APP_THEME_MODE] = mode.id }
+  }
+
+  suspend fun cycleThemeMode(currentMode: AppThemeMode) {
+    val next =
+      when (currentMode) {
+        AppThemeMode.SAFFRON -> AppThemeMode.DARK
+        AppThemeMode.DARK -> AppThemeMode.LIGHT
+        AppThemeMode.LIGHT -> AppThemeMode.SAFFRON
+      }
+    setThemeMode(next)
   }
 
   suspend fun addOrUpdateFriend(friend: FriendRecord) {

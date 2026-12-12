@@ -98,6 +98,7 @@ import com.example.ui.theme.AccentAmberGold
 import com.example.ui.theme.CaptureCrimson
 import com.example.ui.theme.IvoryPieceBase
 import com.example.ui.theme.IvoryPieceEdge
+import com.example.ui.theme.LocalMillsBackgroundBrush
 import com.example.ui.theme.MillGoldGlow
 import com.example.ui.theme.ObsidianPieceBase
 import com.example.ui.theme.ObsidianPieceHighlight
@@ -226,7 +227,7 @@ fun GameScreen(
     modifier =
       modifier
         .fillMaxSize()
-        .background(MaterialTheme.colorScheme.background)
+        .background(LocalMillsBackgroundBrush.current)
         .statusBarsPadding()
         .navigationBarsPadding()
   ) {

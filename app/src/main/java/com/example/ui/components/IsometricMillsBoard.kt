@@ -51,10 +51,10 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
     val h = size.height
 
     val cx = w * 0.50f
-    val cy = h * 0.48f
-    val rx = w * 0.36f
-    val ry = h * 0.28f
-    val slabDepth = h * 0.085f
+    val cy = h * 0.49f
+    val rx = w * 0.37f
+    val ry = h * 0.27f
+    val slabDepth = h * 0.082f
 
     // Iso projection helper: u in [-1..1], v in [-1..1]
     fun iso(u: Float, v: Float): Offset =
@@ -63,6 +63,34 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
         y = cy + (u + v) * ry * 0.56f,
       )
 
+    fun lerpOffset(a: Offset, b: Offset, t: Float): Offset =
+      Offset(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+
+    fun roundedDiamondPath(
+      top: Offset,
+      right: Offset,
+      bottom: Offset,
+      left: Offset,
+      cornerRatio: Float = 0.11f,
+      yOffset: Float = 0f,
+    ): Path {
+      val t = Offset(top.x, top.y + yOffset)
+      val r = Offset(right.x, right.y + yOffset)
+      val b = Offset(bottom.x, bottom.y + yOffset)
+      val l = Offset(left.x, left.y + yOffset)
+      return Path().apply {
+        moveTo(lerpOffset(t, l, cornerRatio).x, lerpOffset(t, l, cornerRatio).y)
+        quadraticTo(t.x, t.y, lerpOffset(t, r, cornerRatio).x, lerpOffset(t, r, cornerRatio).y)
+        lineTo(lerpOffset(r, t, cornerRatio).x, lerpOffset(r, t, cornerRatio).y)
+        quadraticTo(r.x, r.y, lerpOffset(r, b, cornerRatio).x, lerpOffset(r, b, cornerRatio).y)
+        lineTo(lerpOffset(b, r, cornerRatio).x, lerpOffset(b, r, cornerRatio).y)
+        quadraticTo(b.x, b.y, lerpOffset(b, l, cornerRatio).x, lerpOffset(b, l, cornerRatio).y)
+        lineTo(lerpOffset(l, b, cornerRatio).x, lerpOffset(l, b, cornerRatio).y)
+        quadraticTo(l.x, l.y, lerpOffset(l, t, cornerRatio).x, lerpOffset(l, t, cornerRatio).y)
+        close()
+      }
+    }
+
     val topCorner = iso(-1.12f, -1.12f)
     val rightCorner = iso(1.12f, -1.12f)
     val bottomCorner = iso(1.12f, 1.12f)
@@ -70,81 +98,69 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
 
     // Soft ambient shadow under the wooden board
     val shadowPath =
-      Path().apply {
-        moveTo(leftCorner.x, leftCorner.y + slabDepth * 1.45f)
-        lineTo(bottomCorner.x, bottomCorner.y + slabDepth * 1.55f)
-        lineTo(rightCorner.x, rightCorner.y + slabDepth * 1.45f)
-        lineTo(topCorner.x, topCorner.y + slabDepth * 1.35f)
-        close()
-      }
-    drawPath(shadowPath, color = Color.Black.copy(alpha = 0.28f))
+      roundedDiamondPath(topCorner, rightCorner, bottomCorner, leftCorner, yOffset = slabDepth * 1.38f)
+    drawPath(shadowPath, color = Color.Black.copy(alpha = 0.25f))
 
-    // Left-bottom 3D bevel face
-    val leftFace =
-      Path().apply {
-        moveTo(leftCorner.x, leftCorner.y)
-        lineTo(bottomCorner.x, bottomCorner.y)
-        lineTo(bottomCorner.x, bottomCorner.y + slabDepth)
-        lineTo(leftCorner.x, leftCorner.y + slabDepth)
-        close()
-      }
+    // Smooth 3D bevel base slab (left-to-right metallic/wood rim)
+    val baseSlabPath = Path().apply {
+      val c = 0.11f
+      val lStart = lerpOffset(leftCorner, topCorner, c)
+      val bMid = bottomCorner
+      val rEnd = lerpOffset(rightCorner, topCorner, c)
+      moveTo(lStart.x, lStart.y)
+      lineTo(lStart.x, lStart.y + slabDepth)
+      lineTo(lerpOffset(leftCorner, bottomCorner, c).x, lerpOffset(leftCorner, bottomCorner, c).y + slabDepth)
+      lineTo(lerpOffset(bMid, leftCorner, c).x, lerpOffset(bMid, leftCorner, c).y + slabDepth)
+      quadraticTo(bMid.x, bMid.y + slabDepth, lerpOffset(bMid, rightCorner, c).x, lerpOffset(bMid, rightCorner, c).y + slabDepth)
+      lineTo(lerpOffset(rightCorner, bottomCorner, c).x, lerpOffset(rightCorner, bottomCorner, c).y + slabDepth)
+      lineTo(rEnd.x, rEnd.y + slabDepth)
+      lineTo(rEnd.x, rEnd.y)
+      lineTo(bMid.x, bMid.y)
+      close()
+    }
     drawPath(
-      leftFace,
-      brush = Brush.verticalGradient(listOf(boardColors.boardSurfaceBottom, boardColors.boardBorder)),
+      baseSlabPath,
+      brush =
+        Brush.horizontalGradient(
+          colors =
+            listOf(
+              boardColors.boardBorder,
+              boardColors.boardSurfaceBottom,
+              Color(0xFFFBE6CC),
+              boardColors.boardSurfaceBottom,
+              boardColors.boardBorder,
+            ),
+        ),
     )
 
-    // Right-bottom 3D bevel face
-    val rightFace =
-      Path().apply {
-        moveTo(bottomCorner.x, bottomCorner.y)
-        lineTo(rightCorner.x, rightCorner.y)
-        lineTo(rightCorner.x, rightCorner.y + slabDepth)
-        lineTo(bottomCorner.x, bottomCorner.y + slabDepth)
-        close()
-      }
-    drawPath(
-      rightFace,
-      brush = Brush.verticalGradient(listOf(boardColors.boardBorder, boardColors.nodeSocketFill)),
-    )
-
-    // Top wooden slab face
-    val topFace =
-      Path().apply {
-        moveTo(topCorner.x, topCorner.y)
-        lineTo(rightCorner.x, rightCorner.y)
-        lineTo(bottomCorner.x, bottomCorner.y)
-        lineTo(leftCorner.x, leftCorner.y)
-        close()
-      }
+    // Top rounded wooden face with warm glossy diagonal sheen
+    val topFace = roundedDiamondPath(topCorner, rightCorner, bottomCorner, leftCorner)
     drawPath(
       topFace,
       brush =
         Brush.linearGradient(
-          colors = listOf(boardColors.boardSurfaceTop, boardColors.boardSurfaceBottom, boardColors.boardSurfaceTop),
+          colors =
+            listOf(
+              boardColors.boardSurfaceBottom,
+              boardColors.boardSurfaceTop,
+              Color(0xFFF6D9B3),
+              boardColors.boardSurfaceBottom,
+            ),
           start = topCorner,
           end = bottomCorner,
         ),
     )
 
-    // Crisp rim highlight along front edges
-    drawLine(
-      color = boardColors.boardInnerFrame.copy(alpha = 0.85f),
-      start = leftCorner,
-      end = bottomCorner,
-      strokeWidth = 3f,
-      cap = StrokeCap.Round,
-    )
-    drawLine(
-      color = boardColors.boardInnerFrame.copy(alpha = 0.85f),
-      start = bottomCorner,
-      end = rightCorner,
-      strokeWidth = 3f,
-      cap = StrokeCap.Round,
+    // Subtle crisp bevel rim highlight
+    drawPath(
+      topFace,
+      color = boardColors.boardInnerFrame.copy(alpha = 0.72f),
+      style = Stroke(width = 2.2f, join = StrokeJoin.Round),
     )
 
     // Draw the 3 concentric Nine Men's Morris squares + 4 spokes on top face
-    val lineStroke = w * 0.0085f
-    val rings = listOf(0.86f, 0.56f, 0.27f)
+    val lineStroke = w * 0.0068f
+    val rings = listOf(0.84f, 0.56f, 0.28f)
     for (r in rings) {
       val ringPath =
         Path().apply {
@@ -160,7 +176,7 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
         }
       drawPath(
         ringPath,
-        color = boardColors.lineColor,
+        color = boardColors.lineColor.copy(alpha = 0.86f),
         style = Stroke(width = lineStroke, join = StrokeJoin.Round),
       )
     }
@@ -168,36 +184,34 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
     // 4 radial spokes connecting outer to inner square
     val spokePairs =
       listOf(
-        iso(0f, -0.86f) to iso(0f, -0.27f),
-        iso(0.86f, 0f) to iso(0.27f, 0f),
-        iso(0f, 0.86f) to iso(0f, 0.27f),
-        iso(-0.86f, 0f) to iso(-0.27f, 0f),
+        iso(0f, -0.84f) to iso(0f, -0.28f),
+        iso(0.84f, 0f) to iso(0.28f, 0f),
+        iso(0f, 0.84f) to iso(0f, 0.28f),
+        iso(-0.84f, 0f) to iso(-0.28f, 0f),
       )
     for ((p1, p2) in spokePairs) {
-      drawLine(boardColors.lineColor, p1, p2, strokeWidth = lineStroke, cap = StrokeCap.Round)
+      drawLine(boardColors.lineColor.copy(alpha = 0.86f), p1, p2, strokeWidth = lineStroke, cap = StrokeCap.Round)
     }
 
-    // Place sample white and black discs on board intersections
-    val pieceRx = w * 0.036f
-    val pieceRy = pieceRx * 0.64f
+    // Sample white and black discs on board intersections
+    val pieceRx = w * 0.042f
+    val pieceRy = pieceRx * 0.60f
 
     val whiteBoardSpots =
       listOf(
-        iso(-0.86f, 0.86f),
         iso(-0.56f, 0.56f),
-        iso(-0.27f, 0.27f),
-        iso(-0.56f, 0f),
+        iso(-0.28f, 0.28f),
+        iso(0.28f, 0.28f),
         iso(0.56f, 0.56f),
-        iso(0.86f, 0f),
+        iso(0.84f, 0f),
       )
     val blackBoardSpots =
       listOf(
-        iso(0f, -0.86f),
+        iso(0f, -0.84f),
         iso(0.56f, -0.56f),
-        iso(0.27f, -0.27f),
-        iso(0f, -0.27f),
-        iso(-0.27f, -0.27f),
-        iso(0f, 0.56f),
+        iso(0.28f, -0.28f),
+        iso(0f, -0.28f),
+        iso(-0.28f, -0.28f),
       )
 
     for (pos in blackBoardSpots) {
@@ -207,20 +221,20 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
       drawIsoDisc(pos, pieceRx, pieceRy, isWhite = true)
     }
 
-    // Floating white piece top-left & floating black piece bottom-right (just like screenshot!)
+    // Floating white piece top-left & floating black piece bottom-right (matching screenshot!)
     val floatWhitePos = Offset(w * 0.16f, h * 0.14f + floatOffset)
-    drawCircle(
-      color = Color.Black.copy(alpha = 0.28f),
-      radius = w * 0.022f,
-      center = Offset(floatWhitePos.x, floatWhitePos.y + h * 0.10f),
+    drawOval(
+      color = Color.Black.copy(alpha = 0.34f),
+      topLeft = Offset(floatWhitePos.x - w * 0.021f, floatWhitePos.y + h * 0.115f),
+      size = androidx.compose.ui.geometry.Size(w * 0.042f, w * 0.019f),
     )
-    drawFloatingSphere(floatWhitePos, w * 0.026f, isWhite = true)
+    drawFloatingSphere(floatWhitePos, w * 0.025f, isWhite = true)
 
-    val floatBlackPos = Offset(w * 0.84f, h * 0.78f - floatOffset)
-    drawCircle(
-      color = Color.Black.copy(alpha = 0.28f),
-      radius = w * 0.020f,
-      center = Offset(floatBlackPos.x, floatBlackPos.y + h * 0.075f),
+    val floatBlackPos = Offset(w * 0.85f, h * 0.77f - floatOffset)
+    drawOval(
+      color = Color.Black.copy(alpha = 0.34f),
+      topLeft = Offset(floatBlackPos.x - w * 0.020f, floatBlackPos.y + h * 0.072f),
+      size = androidx.compose.ui.geometry.Size(w * 0.040f, w * 0.018f),
     )
     drawFloatingSphere(floatBlackPos, w * 0.024f, isWhite = false)
   }

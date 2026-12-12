@@ -25,6 +25,7 @@ import com.example.game.MillsAi
 import com.example.game.MillsEngine
 import com.example.game.Player
 import com.example.game.SoundCue
+import com.example.ui.theme.AppThemeMode
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -1301,8 +1302,12 @@ class OnlineMillsViewModel(
     viewModelScope.launch { prefsRepo.setAllowFlying(enabled) }
   }
 
+  fun setThemeMode(mode: AppThemeMode) {
+    viewModelScope.launch { prefsRepo.setThemeMode(mode) }
+  }
+
   fun cycleThemeMode() {
-    viewModelScope.launch { prefsRepo.cycleThemeMode(settings.value.darkThemeOverride) }
+    viewModelScope.launch { prefsRepo.cycleThemeMode(settings.value.themeMode) }
   }
 
   private companion object {

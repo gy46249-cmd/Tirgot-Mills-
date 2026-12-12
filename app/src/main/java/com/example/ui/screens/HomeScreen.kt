@@ -24,15 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MonetizationOn
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -50,7 +48,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -88,12 +85,15 @@ import com.example.ui.theme.AccentAmberGold
 import com.example.ui.theme.AccentBlueStar
 import com.example.ui.theme.AccentGreenCoin
 import com.example.ui.theme.AccentOrangeFlame
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.IvoryPieceBase
 import com.example.ui.theme.IvoryPieceEdge
+import com.example.ui.theme.LocalMillsBackgroundBrush
 import com.example.ui.theme.MillGoldGlow
 import com.example.ui.theme.NavPillBackground
 import com.example.ui.theme.ObsidianPieceBase
 import com.example.ui.theme.ObsidianPieceHighlight
+import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SlateButton
 import com.example.ui.theme.SlateSurface
 import kotlin.math.roundToInt
@@ -103,6 +103,7 @@ import kotlin.math.roundToInt
 fun HomeScreen(
   isSignedIn: Boolean,
   currentUserId: String?,
+  userEmail: String? = null,
   userProfile: UserProfile?,
   displayName: String,
   myRooms: List<MillsRoom>,
@@ -137,6 +138,7 @@ fun HomeScreen(
   onOpenRules: () -> Unit,
   onToggleAllowFlying: (Boolean) -> Unit,
   onToggleHaptics: () -> Unit,
+  onSelectThemeMode: (AppThemeMode) -> Unit = {},
   onCycleTheme: () -> Unit,
   onSignOut: () -> Unit,
   modifier: Modifier = Modifier,
@@ -175,7 +177,7 @@ fun HomeScreen(
     modifier =
       modifier
         .fillMaxSize()
-        .background(MaterialTheme.colorScheme.background)
+        .background(LocalMillsBackgroundBrush.current)
         .statusBarsPadding()
         .navigationBarsPadding(),
   ) {
@@ -204,7 +206,10 @@ fun HomeScreen(
       }
 
       Box(
-        modifier = Modifier.weight(1f).fillMaxWidth(),
+        modifier =
+          Modifier.weight(1f)
+            .fillMaxWidth()
+            .then(if (selectedTab != 0) Modifier.padding(bottom = 80.dp) else Modifier),
         contentAlignment = Alignment.Center,
       ) {
         when (selectedTab) {
@@ -227,7 +232,6 @@ fun HomeScreen(
               onShareInviteClick = {
                 if (isSignedIn) onCreateFriendRoom() else onRequireSignIn()
               },
-              onRulesClick = onOpenRules,
               onStreakClick = { showStreakDialog = true },
               onProfileClick = { showProfileSheet = true },
             )
@@ -286,28 +290,35 @@ fun HomeScreen(
           4 ->
             SettingsTab(
               isSignedIn = isSignedIn,
+              userEmail = userEmail,
               displayName = displayName,
               flag = settings.countryFlag,
               settings = settings,
-              onEditProfile = { showEditProfileDialog = true },
+              onUpdateNickname = onUpdateNickname,
+              onSelectFlag = onSelectFlag,
+              onSelectAvatar = onSelectAvatar,
+              onSelectThemeMode = onSelectThemeMode,
               onOpenShop = { showShopSheet = true },
               onToggleAllowFlying = onToggleAllowFlying,
               onToggleHaptics = onToggleHaptics,
-              onCycleTheme = onCycleTheme,
               onOpenRules = onOpenRules,
               onRequireSignIn = onRequireSignIn,
               onSignOut = onSignOut,
             )
         }
       }
-
-      // Floating Rounded 5-Tab Bottom Navigation Bar
-      FloatingBottomNavBar(
-        selectedTab = selectedTab,
-        onTabSelected = { selectedTab = it },
-        modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-      )
     }
+
+    // Floating Rounded 5-Tab Bottom Navigation Bar layered smoothly over bottom card
+    FloatingBottomNavBar(
+      selectedTab = selectedTab,
+      onTabSelected = { selectedTab = it },
+      modifier =
+        Modifier.align(Alignment.BottomCenter)
+          .widthIn(max = 520.dp)
+          .fillMaxWidth()
+          .padding(horizontal = 18.dp, vertical = 14.dp),
+    )
   }
 
   if (showOnlineSheet) {
@@ -460,86 +471,84 @@ private fun HomeMainTab(
   onPlayOfflineClick: () -> Unit,
   onShopClick: () -> Unit,
   onShareInviteClick: () -> Unit,
-  onRulesClick: () -> Unit,
   onStreakClick: () -> Unit,
   onProfileClick: () -> Unit,
 ) {
   Column(
-    modifier = Modifier.widthIn(max = 520.dp).fillMaxSize().verticalScroll(rememberScrollState()),
+    modifier = Modifier.widthIn(max = 520.dp).fillMaxSize(),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.SpaceBetween,
   ) {
-    // Subtle top accent handle
-    Box(
-      modifier =
-        Modifier.padding(top = 8.dp)
-          .width(42.dp)
-          .height(4.dp)
-          .clip(CircleShape)
-          .background(AccentBlueStar.copy(alpha = 0.85f))
-    )
-
     // Center hero block: Isometric 3D Board + MILLS + Play online + Play offline + 3 icons
     Column(
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(14.dp),
-      modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.Center,
+      modifier =
+        Modifier.weight(1f)
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 24.dp, vertical = 8.dp),
     ) {
       IsometricMillsBoard(
-        modifier = Modifier.size(width = 240.dp, height = 164.dp),
+        modifier = Modifier.size(width = 250.dp, height = 186.dp),
       )
+
+      Spacer(modifier = Modifier.height(6.dp))
 
       Text(
         text = "M I L L S",
-        style = MaterialTheme.typography.headlineMedium,
+        fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
         letterSpacing = 5.sp,
-        color = Color.White,
+        color = MaterialTheme.colorScheme.onBackground,
       )
 
-      Spacer(modifier = Modifier.height(2.dp))
+      Spacer(modifier = Modifier.height(22.dp))
 
       // Play online pill button
       Surface(
         onClick = onPlayOnlineClick,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(26.dp),
         color = SlateButton,
         shadowElevation = 8.dp,
-        modifier = Modifier.width(248.dp).height(52.dp).testTag("play_online_button"),
+        modifier = Modifier.width(248.dp).height(50.dp).testTag("play_online_button"),
       ) {
         Box(contentAlignment = Alignment.Center) {
           Text(
             text = "Play online",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = Color.White,
           )
         }
       }
 
+      Spacer(modifier = Modifier.height(14.dp))
+
       // Play offline pill button
       Surface(
         onClick = onPlayOfflineClick,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(26.dp),
         color = SlateButton,
         shadowElevation = 8.dp,
-        modifier = Modifier.width(248.dp).height(52.dp).testTag("play_offline_button"),
+        modifier = Modifier.width(248.dp).height(50.dp).testTag("play_offline_button"),
       ) {
         Box(contentAlignment = Alignment.Center) {
           Text(
             text = "Play offline",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = Color.White,
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(4.dp))
+      Spacer(modifier = Modifier.height(22.dp))
 
-      // 3 Quick Action Icons row (Shop & Themes, Share Invite, Rules)
+      // 3 Quick Action Icons row (Shop, Share Invite, Rewards / Daily Streak)
       Row(
-        horizontalArrangement = Arrangement.spacedBy(28.dp),
+        horizontalArrangement = Arrangement.spacedBy(26.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         IconButton(
@@ -549,8 +558,8 @@ private fun HomeMainTab(
           Icon(
             imageVector = Icons.Filled.ShoppingCart,
             contentDescription = "Open Shop and Board Themes",
-            tint = Color.White,
-            modifier = Modifier.size(28.dp),
+            tint = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.size(27.dp),
           )
         }
 
@@ -561,148 +570,177 @@ private fun HomeMainTab(
           Icon(
             imageVector = Icons.Filled.Share,
             contentDescription = "Create and share friend invite",
-            tint = Color.White,
-            modifier = Modifier.size(28.dp),
+            tint = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.size(26.dp),
           )
         }
 
         IconButton(
-          onClick = onRulesClick,
-          modifier = Modifier.size(48.dp).testTag("home_rules_button"),
+          onClick = onStreakClick,
+          modifier = Modifier.size(48.dp).testTag("home_rewards_button"),
         ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-            contentDescription = "How to play Mills",
-            tint = Color.White,
-            modifier = Modifier.size(28.dp),
-          )
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.Filled.CardGiftcard,
+              contentDescription = "Daily streak and rewards",
+              tint = MaterialTheme.colorScheme.onBackground,
+              modifier = Modifier.size(27.dp),
+            )
+            if (canClaimStreak) {
+              Box(
+                modifier =
+                  Modifier.align(Alignment.TopEnd)
+                    .offset(x = 2.dp, y = (-2).dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(AccentAmberGold)
+              )
+            }
+          }
         }
       }
     }
 
-    // Bottom Player Profile Card
-    Surface(
-      shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 22.dp, bottomEnd = 22.dp),
-      color = SlateSurface,
-      modifier =
-        Modifier.fillMaxWidth()
-          .padding(horizontal = 10.dp)
-          .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 22.dp, bottomEnd = 22.dp))
-          .clickable { onProfileClick() }
-          .testTag("profile_card"),
+    // Bottom Player Profile Card with protruding avatar + backing behind FloatingBottomNavBar
+    Box(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+      Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = SlateSurface,
+        shadowElevation = 6.dp,
+        modifier =
+          Modifier.fillMaxWidth()
+            .padding(top = 24.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .clickable { onProfileClick() }
+            .testTag("profile_card"),
       ) {
-        Box(modifier = Modifier.size(76.dp)) {
-          PlayerAvatarGraphic(
-            avatarIndex = avatarIndex,
-            displayName = displayName,
-            size = 72.dp,
-            borderWidth = 3.5.dp,
-          )
-          Surface(
-            shape = RoundedCornerShape(4.dp),
-            color = Color.White.copy(alpha = 0.92f),
-            shadowElevation = 2.dp,
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = (-2).dp),
-          ) {
-            Text(
-              text = flag,
-              fontSize = 14.sp,
-              modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.dp),
-            )
-          }
-        }
-
         Column(
-          modifier = Modifier.weight(1f),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.fillMaxWidth().padding(bottom = 72.dp),
         ) {
           Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Text(
-              text = displayName,
-              style = MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
-              color = Color.White,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            if (proUnlocked) {
-              Surface(
-                shape = RoundedCornerShape(50),
-                color = AccentAmberGold,
-              ) {
-                Text(
-                  text = "PRO",
-                  style = MaterialTheme.typography.labelSmall,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = Color(0xFF281A04),
-                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-              }
-            } else if (!isSignedIn) {
-              Surface(
-                shape = RoundedCornerShape(50),
-                color = AccentBlueStar.copy(alpha = 0.25f),
-              ) {
-                Text(
-                  text = "Guest",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = Color(0xFFBFD4FF),
-                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-              }
-            }
-          }
-
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(start = 132.dp, end = 18.dp, top = 16.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            ProfileMetric(
-              value = starsCount.toString(),
-              valueColor = AccentBlueStar,
-              icon = Icons.Filled.Star,
-              iconColor = AccentBlueStar,
-            )
-            ProfileMetric(
-              value = coinsCount.toString(),
-              valueColor = AccentGreenCoin,
-              icon = Icons.Filled.MonetizationOn,
-              iconColor = AccentGreenCoin,
-            )
-            Box(
-              modifier =
-                Modifier.clip(RoundedCornerShape(10.dp))
-                  .clickable { onStreakClick() }
-                  .padding(horizontal = 4.dp, vertical = 2.dp)
-                  .testTag("home_streak_button"),
+            Column(
+              modifier = Modifier.weight(1f),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Text(
+                  text = displayName,
+                  fontSize = 22.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = Color.White,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                if (proUnlocked) {
+                  Surface(
+                    shape = RoundedCornerShape(50),
+                    color = AccentAmberGold,
+                  ) {
+                    Text(
+                      text = "PRO",
+                      style = MaterialTheme.typography.labelSmall,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = Color(0xFF281A04),
+                      modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                  }
+                } else if (!isSignedIn) {
+                  Surface(
+                    shape = RoundedCornerShape(50),
+                    color = AccentBlueStar.copy(alpha = 0.25f),
+                  ) {
+                    Text(
+                      text = "Guest",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = Color(0xFFBFD4FF),
+                      modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                  }
+                }
+              }
+
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 ProfileMetric(
-                  value = streakCount.toString(),
-                  valueColor = AccentOrangeFlame,
-                  icon = Icons.Filled.LocalFireDepartment,
-                  iconColor = AccentOrangeFlame,
+                  value = starsCount.toString(),
+                  valueColor = AccentBlueStar,
+                  icon = Icons.Filled.Star,
+                  iconColor = AccentBlueStar,
                 )
-                if (canClaimStreak) {
-                  Box(
-                    modifier =
-                      Modifier.size(7.dp).clip(CircleShape).background(AccentAmberGold)
-                  )
+                ProfileMetric(
+                  value = coinsCount.toString(),
+                  valueColor = AccentGreenCoin,
+                  icon = Icons.Filled.MonetizationOn,
+                  iconColor = AccentGreenCoin,
+                )
+                Box(
+                  modifier =
+                    Modifier.clip(RoundedCornerShape(10.dp))
+                      .clickable { onStreakClick() }
+                      .padding(horizontal = 4.dp, vertical = 2.dp)
+                      .testTag("home_streak_button"),
+                ) {
+                  Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    ProfileMetric(
+                      value = streakCount.toString(),
+                      valueColor = AccentOrangeFlame,
+                      icon = Icons.Filled.LocalFireDepartment,
+                      iconColor = AccentOrangeFlame,
+                    )
+                    if (canClaimStreak) {
+                      Box(
+                        modifier =
+                          Modifier.size(7.dp).clip(CircleShape).background(AccentAmberGold)
+                      )
+                    }
+                  }
                 }
               }
             }
           }
+        }
+      }
+
+      // Protruding Circular Avatar + Country Flag badge on top-left of card
+      Box(
+        modifier =
+          Modifier.padding(start = 18.dp)
+            .size(100.dp)
+            .clip(CircleShape)
+            .clickable { onProfileClick() },
+      ) {
+        PlayerAvatarGraphic(
+          avatarIndex = avatarIndex,
+          displayName = displayName,
+          size = 96.dp,
+          borderWidth = 4.dp,
+        )
+        Surface(
+          shape = RoundedCornerShape(4.dp),
+          color = Color.White.copy(alpha = 0.95f),
+          shadowElevation = 3.dp,
+          modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-2).dp, y = (-4).dp),
+        ) {
+          Text(
+            text = flag,
+            fontSize = 18.sp,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.dp),
+          )
         }
       }
     }
@@ -822,7 +860,7 @@ private fun StatsLeaderboardTab(
     Text(
       text = "Stats & Trophies",
       style = MaterialTheme.typography.headlineSmall,
-      color = Color.White,
+      color = MaterialTheme.colorScheme.onBackground,
     )
 
     Surface(
@@ -950,170 +988,6 @@ private fun StatPill(label: String, value: String, color: Color) {
       style = MaterialTheme.typography.labelSmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-  }
-}
-
-@Composable
-private fun SettingsTab(
-  isSignedIn: Boolean,
-  displayName: String,
-  flag: String,
-  settings: MillsSettings,
-  onEditProfile: () -> Unit,
-  onOpenShop: () -> Unit,
-  onToggleAllowFlying: (Boolean) -> Unit,
-  onToggleHaptics: () -> Unit,
-  onCycleTheme: () -> Unit,
-  onOpenRules: () -> Unit,
-  onRequireSignIn: () -> Unit,
-  onSignOut: () -> Unit,
-) {
-  Column(
-    modifier =
-      Modifier.widthIn(max = 520.dp)
-        .fillMaxSize()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = 20.dp, vertical = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
-  ) {
-    Text(
-      text = "Settings",
-      style = MaterialTheme.typography.headlineSmall,
-      color = Color.White,
-    )
-
-    Surface(
-      shape = RoundedCornerShape(20.dp),
-      color = SlateSurface,
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth().clickable { onEditProfile() }.padding(vertical = 4.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column {
-            Text("Player Name, Avatar & Country", style = MaterialTheme.typography.titleMedium, color = Color.White)
-            Text(
-              "$flag $displayName",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Text("Edit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-        Row(
-          modifier = Modifier.fillMaxWidth().clickable { onOpenShop() }.padding(vertical = 6.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.ShoppingCart, contentDescription = null, tint = Color.White)
-            Column {
-              Text("Board Skin & Match Stakes", style = MaterialTheme.typography.titleMedium, color = Color.White)
-              Text(
-                "${settings.boardSkin.title} • ${if (settings.matchStake == 0) "Free" else "${settings.matchStake} Coins"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
-          Text("Shop", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(Modifier.weight(1f).padding(end = 8.dp)) {
-            Text("Flying Rule (3 pieces)", style = MaterialTheme.typography.titleMedium, color = Color.White)
-            Text(
-              "Jump to any empty point with 3 pieces",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Switch(checked = settings.allowFlying, onCheckedChange = onToggleAllowFlying)
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(Modifier.weight(1f).padding(end = 8.dp)) {
-            Text("Haptic Feedback", style = MaterialTheme.typography.titleMedium, color = Color.White)
-            Text(
-              "Tactile vibration on moves & mills",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Switch(checked = settings.hapticsEnabled, onCheckedChange = { onToggleHaptics() })
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-        Row(
-          modifier = Modifier.fillMaxWidth().clickable { onCycleTheme() }.padding(vertical = 6.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Palette, contentDescription = null, tint = Color.White)
-            Text("App Appearance", style = MaterialTheme.typography.titleMedium, color = Color.White)
-          }
-          Text(
-            if (settings.darkThemeOverride == false) "Warm Light" else "Classic Slate",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-          )
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-        Row(
-          modifier = Modifier.fillMaxWidth().clickable { onOpenRules() }.padding(vertical = 6.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, tint = Color.White)
-            Text("How to Play Mills", style = MaterialTheme.typography.titleMedium, color = Color.White)
-          }
-          Text("View", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        }
-      }
-    }
-
-    if (isSignedIn) {
-      OutlinedButton(
-        onClick = onSignOut,
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("sign_out_button"),
-      ) {
-        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.size(8.dp))
-        Text("Sign out of Google")
-      }
-    } else {
-      Button(
-        onClick = onRequireSignIn,
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.fillMaxWidth().height(50.dp),
-      ) {
-        Text("Sign in with Google")
-      }
-    }
   }
 }
 
@@ -1259,7 +1133,7 @@ private fun PlayOfflineSheet(
               modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-              Text(diff.label, style = MaterialTheme.typography.labelLarge, color = Color.White)
+              Text(diff.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
               Text(
                 diff.subtitle,
                 style = MaterialTheme.typography.labelSmall,
@@ -1282,7 +1156,7 @@ private fun PlayOfflineSheet(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text("Your Pieces", style = MaterialTheme.typography.labelLarge, color = Color.White)
+        Text("Your Pieces", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           SideChip("White (1st)", Player.IVORY, selectedSide == Player.IVORY, { selectedSide = Player.IVORY }, "side_ivory")
           SideChip("Black (2nd)", Player.OBSIDIAN, selectedSide == Player.OBSIDIAN, { selectedSide = Player.OBSIDIAN }, "side_obsidian")
@@ -1302,7 +1176,7 @@ private fun PlayOfflineSheet(
       OutlinedButton(
         onClick = { onStartOffline(GameMode.PASS_AND_PLAY, selectedDifficulty, Player.IVORY) },
         shape = RoundedCornerShape(24.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("play_pass_and_play_button"),
       ) {
         Icon(Icons.Filled.Group, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1348,8 +1222,8 @@ private fun StakeSelectorRow(
             color =
               when {
                 selected -> MaterialTheme.colorScheme.onPrimary
-                enabled -> Color.White
-                else -> Color.Gray
+                enabled -> MaterialTheme.colorScheme.onSurface
+                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
               },
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
           )
@@ -1400,7 +1274,7 @@ private fun SideChip(
       Text(
         text = label,
         style = MaterialTheme.typography.labelMedium,
-        color = Color.White,
+        color = MaterialTheme.colorScheme.onSurface,
       )
     }
   }

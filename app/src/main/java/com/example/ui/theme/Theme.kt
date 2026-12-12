@@ -96,7 +96,50 @@ fun boardColorsFor(skin: BoardSkin): MillsBoardColors =
     BoardSkin.OBSIDIAN_GOLD -> ObsidianGoldBoardColors
   }
 
+enum class AppThemeMode(
+  val id: String,
+  val label: String,
+) {
+  SAFFRON("saffron", "Bhagwa Saffron"),
+  DARK("dark", "Dark"),
+  LIGHT("light", "Warm Light");
+
+  companion object {
+    fun fromId(id: String?): AppThemeMode =
+      entries.firstOrNull { it.id == id } ?: SAFFRON
+  }
+}
+
 val LocalMillsBoardColors = staticCompositionLocalOf { DarkBoardColors }
+val LocalMillsBackgroundBrush = staticCompositionLocalOf {
+  androidx.compose.ui.graphics.Brush.verticalGradient(
+    listOf(Color(0xFF5D5D5D), Color(0xFF4A4A4A), Color(0xFF393939))
+  )
+}
+
+private val SaffronColorScheme =
+  darkColorScheme(
+    primary = AccentAmberGold,
+    onPrimary = Color(0xFF241403),
+    primaryContainer = SaffronButton,
+    onPrimaryContainer = TextOnDark,
+    secondary = Color(0xFF8E5B3A),
+    onSecondary = TextOnDark,
+    secondaryContainer = SaffronElevated,
+    onSecondaryContainer = TextOnDark,
+    tertiary = ValidMoveSage,
+    onTertiary = Color.White,
+    error = CaptureCrimson,
+    onError = Color.White,
+    background = SaffronBgMid,
+    onBackground = TextOnDark,
+    surface = SaffronSurface,
+    onSurface = TextOnDark,
+    surfaceVariant = SaffronElevated,
+    onSurfaceVariant = Color(0xFFE0C8B8),
+    outline = Color(0xFF9C765C),
+    outlineVariant = Color(0xFF5D4232),
+  )
 
 private val DarkColorScheme =
   darkColorScheme(
@@ -148,15 +191,43 @@ private val LightColorScheme =
 
 @Composable
 fun MillsTheme(
-  darkThemeOverride: Boolean? = true,
+  themeMode: AppThemeMode = AppThemeMode.DARK,
+  darkThemeOverride: Boolean? = null,
   boardSkin: BoardSkin = BoardSkin.CLASSIC_OAK,
   content: @Composable () -> Unit,
 ) {
-  val useDark = darkThemeOverride ?: isSystemInDarkTheme()
-  val colorScheme = if (useDark) DarkColorScheme else LightColorScheme
+  val resolvedMode =
+    when {
+      darkThemeOverride == false -> AppThemeMode.LIGHT
+      else -> themeMode
+    }
+  val colorScheme =
+    when (resolvedMode) {
+      AppThemeMode.SAFFRON -> SaffronColorScheme
+      AppThemeMode.DARK -> DarkColorScheme
+      AppThemeMode.LIGHT -> LightColorScheme
+    }
+  val backgroundBrush =
+    when (resolvedMode) {
+      AppThemeMode.SAFFRON ->
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+          listOf(SaffronBgTop, SaffronBgMid, SaffronBgBottom)
+        )
+      AppThemeMode.DARK ->
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+          listOf(Color(0xFF5D5D5D), Color(0xFF4A4A4A), Color(0xFF393939))
+        )
+      AppThemeMode.LIGHT ->
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+          listOf(Color(0xFFF6EFE6), Color(0xFFEDE2D4))
+        )
+    }
   val boardColors = boardColorsFor(boardSkin)
 
-  CompositionLocalProvider(LocalMillsBoardColors provides boardColors) {
+  CompositionLocalProvider(
+    LocalMillsBoardColors provides boardColors,
+    LocalMillsBackgroundBrush provides backgroundBrush,
+  ) {
     MaterialTheme(
       colorScheme = colorScheme,
       typography = MillsTypography,

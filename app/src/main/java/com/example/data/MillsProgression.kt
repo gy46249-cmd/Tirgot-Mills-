@@ -12,25 +12,45 @@ import kotlin.math.roundToInt
 data class CountryOption(
   val flag: String,
   val name: String,
+  val code: String = "",
 )
 
-val COUNTRY_OPTIONS =
-  listOf(
-    CountryOption("🇮🇳", "India"),
-    CountryOption("🇺🇸", "United States"),
-    CountryOption("🇬🇧", "United Kingdom"),
-    CountryOption("🇩🇪", "Germany"),
-    CountryOption("🇧🇷", "Brazil"),
-    CountryOption("🇯🇵", "Japan"),
-    CountryOption("🇨🇦", "Canada"),
-    CountryOption("🇦🇺", "Australia"),
-    CountryOption("🇵🇰", "Pakistan"),
-    CountryOption("🇹🇷", "Turkey"),
-    CountryOption("🇮🇷", "Iran"),
-  )
+fun isoToFlagEmoji(countryCode: String): String {
+  val upper = countryCode.trim().uppercase(Locale.ENGLISH)
+  if (upper.length != 2 || !upper.all { it in 'A'..'Z' }) return "🌍"
+  val first = Character.toChars(0x1F1E6 + (upper[0] - 'A'))
+  val second = Character.toChars(0x1F1E6 + (upper[1] - 'A'))
+  return String(first) + String(second)
+}
+
+val ALL_COUNTRIES: List<CountryOption> by lazy {
+  val all =
+    Locale.getISOCountries()
+      .mapNotNull { code ->
+        val cleanCode = code.trim().uppercase(Locale.ENGLISH)
+        if (cleanCode.length != 2) return@mapNotNull null
+        val display = Locale("", cleanCode).getDisplayCountry(Locale.ENGLISH).trim()
+        if (display.isBlank() || display.equals(cleanCode, ignoreCase = true)) {
+          return@mapNotNull null
+        }
+        CountryOption(
+          flag = isoToFlagEmoji(cleanCode),
+          name = display,
+          code = cleanCode,
+        )
+      }
+      .distinctBy { it.flag }
+      .sortedBy { it.name.lowercase(Locale.ENGLISH) }
+
+  val india = all.firstOrNull { it.code == "IN" } ?: CountryOption("🇮🇳", "India", "IN")
+  listOf(india) + all.filterNot { it.code == "IN" }
+}
+
+val COUNTRY_OPTIONS: List<CountryOption>
+  get() = ALL_COUNTRIES
 
 fun countryNameForFlag(flag: String): String {
-  return COUNTRY_OPTIONS.firstOrNull { it.flag == flag }?.name ?: "International"
+  return ALL_COUNTRIES.firstOrNull { it.flag == flag }?.name ?: "International"
 }
 
 data class AvatarPreset(

@@ -77,6 +77,7 @@ import com.example.ui.GoogleSignInButton
 import com.example.ui.theme.AccentAmberGold
 import com.example.ui.theme.AccentBlueStar
 import com.example.ui.theme.AccentGreenCoin
+import com.example.ui.theme.LocalMillsBackgroundBrush
 import com.example.ui.theme.SlateButton
 import com.example.ui.theme.SlateSurface
 import kotlin.math.abs
@@ -128,7 +129,7 @@ fun MessagesInboxTab(
     Text(
       text = "Messages",
       style = MaterialTheme.typography.headlineSmall,
-      color = Color.White,
+      color = MaterialTheme.colorScheme.onBackground,
     )
 
     if (friends.isEmpty()) {
@@ -357,7 +358,7 @@ fun FriendsAndRoomsTab(
     Text(
       text = "Friends & Play",
       style = MaterialTheme.typography.headlineSmall,
-      color = Color.White,
+      color = MaterialTheme.colorScheme.onBackground,
     )
 
     // Saved Friends List
@@ -704,9 +705,14 @@ fun DirectChatSheet(
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
     BackHandler { onDismiss() }
-    Surface(
-      color = MaterialTheme.colorScheme.background,
-      modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),
+    Box(
+      modifier =
+        Modifier.fillMaxSize()
+          .background(LocalMillsBackgroundBrush.current)
+          .statusBarsPadding()
+          .navigationBarsPadding()
+          .imePadding(),
+      contentAlignment = Alignment.TopCenter,
     ) {
       Column(
         modifier = Modifier.widthIn(max = 560.dp).fillMaxSize(),

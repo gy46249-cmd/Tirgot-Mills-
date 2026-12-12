@@ -2,12 +2,19 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// CoolPlay-inspired Charcoal Slate & Classic Warm Wood Palette
+// CoolPlay-inspired Charcoal Slate, Bhagwa Saffron & Classic Warm Wood Palette
 val SlateBackground = Color(0xFF525252)
 val SlateSurface = Color(0xFF3E3E3E)
 val SlateButton = Color(0xFF343434)
 val SlateElevated = Color(0xFF474747)
 val NavPillBackground = Color(0xFF8C8C8C)
+
+val SaffronBgTop = Color(0xFFE06919)
+val SaffronBgMid = Color(0xFFC24E0E)
+val SaffronBgBottom = Color(0xFF8A2F06)
+val SaffronSurface = Color(0xFF261D18)
+val SaffronButton = Color(0xFF36271F)
+val SaffronElevated = Color(0xFF423026)
 
 val WarmLinen = Color(0xFFF3ECE2)
 val ParchmentSurface = Color(0xFFE9DFD1)
