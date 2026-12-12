@@ -230,6 +230,10 @@ class OfflineMillsViewModel(
     viewModelScope.launch { prefsRepo.setHapticsEnabled(!settings.value.hapticsEnabled) }
   }
 
+  fun setSoundEffectsEnabled(enabled: Boolean) {
+    viewModelScope.launch { prefsRepo.setSoundEffectsEnabled(enabled) }
+  }
+
   fun setAllowFlying(enabled: Boolean) {
     viewModelScope.launch { prefsRepo.setAllowFlying(enabled) }
   }

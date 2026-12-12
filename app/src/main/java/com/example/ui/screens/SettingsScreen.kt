@@ -73,6 +73,7 @@ import com.example.data.countryNameForFlag
 import com.example.ui.theme.AccentAmberGold
 import com.example.ui.theme.AccentGreenCoin
 import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SaffronBgBottom
 import com.example.ui.theme.SaffronBgTop
 import com.example.ui.theme.SlateBackground
@@ -100,6 +101,7 @@ fun SettingsTab(
   onOpenShop: () -> Unit,
   onToggleAllowFlying: (Boolean) -> Unit,
   onToggleHaptics: () -> Unit,
+  onToggleSoundEffects: (Boolean) -> Unit = {},
   onOpenRules: () -> Unit,
   onRequireSignIn: () -> Unit,
   onSignOut: () -> Unit,
@@ -115,26 +117,30 @@ fun SettingsTab(
     modifier =
       Modifier.widthIn(max = 520.dp)
         .fillMaxSize()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = 16.dp, vertical = 14.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+        .verticalScroll(rememberScrollState()),
   ) {
     Text(
       text = "Settings",
+      fontFamily = PlusJakartaFontFamily,
       fontSize = 32.sp,
       fontWeight = FontWeight.Bold,
       color = MaterialTheme.colorScheme.onBackground,
-      modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+      modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp),
     )
 
     Surface(
-      shape = RoundedCornerShape(26.dp),
+      shape = RoundedCornerShape(28.dp),
       color = SettingsCardBg,
-      shadowElevation = 6.dp,
-      modifier = Modifier.fillMaxWidth(),
+      shadowElevation = 8.dp,
+      modifier =
+        Modifier.fillMaxWidth()
+          .padding(horizontal = 4.dp)
+          .defaultMinSize(minHeight = 700.dp),
     ) {
       Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp),
+        modifier =
+          Modifier.fillMaxWidth()
+            .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         // ---- Profile Section ----
@@ -150,7 +156,7 @@ fun SettingsTab(
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .defaultMinSize(minHeight = 64.dp)
+              .defaultMinSize(minHeight = 84.dp)
               .clip(RoundedCornerShape(12.dp))
               .clickable { showAvatarDialog = true }
               .padding(vertical = 6.dp)
@@ -166,8 +172,8 @@ fun SettingsTab(
           PlayerAvatarGraphic(
             avatarIndex = settings.avatarIndex,
             displayName = displayName,
-            size = 56.dp,
-            borderWidth = 2.5.dp,
+            size = 76.dp,
+            borderWidth = 3.dp,
           )
         }
 
@@ -192,12 +198,12 @@ fun SettingsTab(
             shape = RoundedCornerShape(50),
             color = SettingsPillBg,
             modifier =
-              Modifier.widthIn(min = 176.dp, max = 230.dp)
-                .defaultMinSize(minHeight = 42.dp)
+              Modifier.width(204.dp)
+                .defaultMinSize(minHeight = 40.dp)
                 .testTag("settings_name_pill"),
           ) {
             Box(
-              modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
               contentAlignment = Alignment.Center,
             ) {
               Text(
@@ -234,17 +240,18 @@ fun SettingsTab(
             shape = RoundedCornerShape(50),
             color = SettingsPillBg,
             modifier =
-              Modifier.widthIn(min = 176.dp, max = 230.dp)
-                .defaultMinSize(minHeight = 42.dp)
+              Modifier.width(204.dp)
+                .defaultMinSize(minHeight = 40.dp)
                 .testTag("settings_country_pill"),
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-              horizontalArrangement = Arrangement.Center,
-              verticalAlignment = Alignment.CenterVertically,
+            Box(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
-              Text(text = flag, fontSize = 18.sp)
-              Spacer(Modifier.width(8.dp))
+              Text(
+                text = flag,
+                fontSize = 18.sp,
+                modifier = Modifier.align(Alignment.CenterStart),
+              )
               Text(
                 text = resolvedCountryName,
                 style = MaterialTheme.typography.bodyLarge,
@@ -252,6 +259,8 @@ fun SettingsTab(
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 26.dp),
               )
             }
           }
@@ -400,6 +409,15 @@ fun SettingsTab(
         )
 
         SettingsToggleRow(
+          label = "Sound effects",
+          checked = settings.soundEffectsEnabled,
+          onCheckedChange = onToggleSoundEffects,
+          testTag = "settings_sound_switch",
+        )
+
+        HorizontalDivider(color = SettingsDividerColor)
+
+        SettingsToggleRow(
           label = "Haptic feedback",
           checked = settings.hapticsEnabled,
           onCheckedChange = { onToggleHaptics() },
@@ -423,27 +441,27 @@ fun SettingsTab(
           onClick = onOpenRules,
           testTag = "settings_rules_row",
         )
+
+        if (isSignedIn) {
+          HorizontalDivider(color = SettingsDividerColor)
+          Spacer(Modifier.height(14.dp))
+          OutlinedButton(
+            onClick = onSignOut,
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp, Color(0xFF555555)),
+            colors =
+              ButtonDefaults.outlinedButtonColors(
+                contentColor = Color.White,
+              ),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("sign_out_button"),
+          ) {
+            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Sign out of Google")
+          }
+        }
       }
     }
-
-    if (isSignedIn) {
-      OutlinedButton(
-        onClick = onSignOut,
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)),
-        colors =
-          ButtonDefaults.outlinedButtonColors(
-            contentColor = MaterialTheme.colorScheme.onBackground,
-          ),
-        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("sign_out_button"),
-      ) {
-        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Sign out of Google")
-      }
-    }
-
-    Spacer(Modifier.height(6.dp))
   }
 
   if (showCountryPicker) {

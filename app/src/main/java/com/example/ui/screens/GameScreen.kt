@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.view.SoundEffectConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -64,6 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,6 +82,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -136,7 +141,15 @@ fun GameScreen(
   modifier: Modifier = Modifier,
 ) {
   val haptics = LocalHapticFeedback.current
-  LaunchedEffect(soundCues, settings.hapticsEnabled) {
+  val view = LocalView.current
+  val toneGenerator = remember {
+    runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 60) }.getOrNull()
+  }
+  DisposableEffect(toneGenerator) {
+    onDispose { runCatching { toneGenerator?.release() } }
+  }
+
+  LaunchedEffect(soundCues, settings.hapticsEnabled, settings.soundEffectsEnabled) {
     soundCues.collectLatest { cue ->
       if (settings.hapticsEnabled) {
         val type =
@@ -148,6 +161,17 @@ fun GameScreen(
             SoundCue.SLIDE -> HapticFeedbackType.TextHandleMove
           }
         haptics.performHapticFeedback(type)
+      }
+      if (settings.soundEffectsEnabled) {
+        runCatching {
+          when (cue) {
+            SoundCue.PLACE,
+            SoundCue.SLIDE -> view.playSoundEffect(SoundEffectConstants.CLICK)
+            SoundCue.CAPTURE -> toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 95)
+            SoundCue.MILL -> toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 160)
+            SoundCue.WIN -> toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP2, 260)
+          }
+        }
       }
     }
   }

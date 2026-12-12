@@ -138,6 +138,7 @@ fun HomeScreen(
   onOpenRules: () -> Unit,
   onToggleAllowFlying: (Boolean) -> Unit,
   onToggleHaptics: () -> Unit,
+  onToggleSoundEffects: (Boolean) -> Unit = {},
   onSelectThemeMode: (AppThemeMode) -> Unit = {},
   onCycleTheme: () -> Unit,
   onSignOut: () -> Unit,
@@ -209,7 +210,7 @@ fun HomeScreen(
         modifier =
           Modifier.weight(1f)
             .fillMaxWidth()
-            .then(if (selectedTab != 0) Modifier.padding(bottom = 80.dp) else Modifier),
+            .then(if (selectedTab !in listOf(0, 4)) Modifier.padding(bottom = 80.dp) else Modifier),
         contentAlignment = Alignment.Center,
       ) {
         when (selectedTab) {
@@ -301,6 +302,7 @@ fun HomeScreen(
               onOpenShop = { showShopSheet = true },
               onToggleAllowFlying = onToggleAllowFlying,
               onToggleHaptics = onToggleHaptics,
+              onToggleSoundEffects = onToggleSoundEffects,
               onOpenRules = onOpenRules,
               onRequireSignIn = onRequireSignIn,
               onSignOut = onSignOut,

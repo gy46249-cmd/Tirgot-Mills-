@@ -18,6 +18,7 @@ private val Context.millsDataStore by preferencesDataStore(name = "mills_prefs")
 
 data class MillsSettings(
   val hapticsEnabled: Boolean = true,
+  val soundEffectsEnabled: Boolean = true,
   val allowFlying: Boolean = true,
   val themeMode: AppThemeMode = AppThemeMode.DARK,
   val darkThemeOverride: Boolean? = true, // true = Dark/Saffron, false = Warm Light Wood
@@ -71,6 +72,7 @@ class PreferencesRepository(private val context: Context) {
 
   private object Keys {
     val HAPTICS = booleanPreferencesKey("haptics_enabled")
+    val SOUND_EFFECTS = booleanPreferencesKey("sound_effects_enabled")
     val ALLOW_FLYING = booleanPreferencesKey("allow_flying")
     val THEME_MODE = intPreferencesKey("theme_mode") // legacy key
     val APP_THEME_MODE = stringPreferencesKey("app_theme_mode_v2") // dark | saffron | light
@@ -109,6 +111,7 @@ class PreferencesRepository(private val context: Context) {
         if (rawTheme == null) AppThemeMode.DARK else AppThemeMode.fromId(rawTheme)
       MillsSettings(
         hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
+        soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS] ?: true,
         allowFlying = prefs[Keys.ALLOW_FLYING] ?: true,
         themeMode = resolvedTheme,
         darkThemeOverride = resolvedTheme != AppThemeMode.LIGHT,
@@ -143,6 +146,10 @@ class PreferencesRepository(private val context: Context) {
 
   suspend fun setHapticsEnabled(enabled: Boolean) {
     context.millsDataStore.edit { it[Keys.HAPTICS] = enabled }
+  }
+
+  suspend fun setSoundEffectsEnabled(enabled: Boolean) {
+    context.millsDataStore.edit { it[Keys.SOUND_EFFECTS] = enabled }
   }
 
   suspend fun setAllowFlying(enabled: Boolean) {

@@ -219,6 +219,7 @@ private fun OfflineOnlyShell(
         onOpenRules = { showRulesSheet = true },
         onToggleAllowFlying = { offlineVm.setAllowFlying(it) },
         onToggleHaptics = { offlineVm.toggleHaptics() },
+        onToggleSoundEffects = { offlineVm.setSoundEffectsEnabled(it) },
         onSelectThemeMode = { offlineVm.setThemeMode(it) },
         onCycleTheme = { offlineVm.cycleThemeMode() },
         onSignOut = {},
@@ -398,6 +399,7 @@ private fun AuthenticatedMillsApp(
         onOpenRules = { showRulesSheet = true },
         onToggleAllowFlying = { viewModel.setAllowFlying(it) },
         onToggleHaptics = { viewModel.toggleHaptics() },
+        onToggleSoundEffects = { viewModel.setSoundEffectsEnabled(it) },
         onSelectThemeMode = { viewModel.setThemeMode(it) },
         onCycleTheme = { viewModel.cycleThemeMode() },
         onSignOut = {
