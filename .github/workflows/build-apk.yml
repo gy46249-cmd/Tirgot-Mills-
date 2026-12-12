@@ -47,7 +47,21 @@ jobs:
       - name: Build Debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          set +e
+          ./gradlew :app:assembleDebug \
+            --no-daemon \
+            --no-parallel \
+            --max-workers=2 \
+            --no-configuration-cache \
+            --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
+            2>&1 | tee gradle-build.log
+          STATUS=${PIPESTATUS[0]}
+          if [ "$STATUS" -ne 0 ]; then
+            echo "===== EXACT ERROR SUMMARY ====="
+            grep -A 25 -E "FAILURE:|What went wrong:|e: file://|ERROR:" gradle-build.log | tail -n 60 || tail -n 60 gradle-build.log
+            exit "$STATUS"
+          fi
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
