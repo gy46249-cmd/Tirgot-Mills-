@@ -284,3 +284,164 @@ test("Room list queries: public matchmaking and memberUids queries succeed; unfi
     bobDb.collection("rooms").where("memberUids", "array-contains", ALICE_UID).get()
   );
 });
+
+test("Friends subcollection: owner can add/update/list/delete friends; cross-user denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("friends").doc(BOB_UID).set({
+      friendUid: BOB_UID,
+      friendName: "Rohan",
+      friendFlag: "🇮🇳",
+      avatarIndex: 2,
+      elo: 1050,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("friends").get()
+  );
+
+  // Partial update allowed
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("friends").doc(BOB_UID).update({
+      friendName: "RohanPro",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Cross-user read & write rejected
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("friends").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("friends").doc(EVE_UID).set({
+      friendUid: EVE_UID,
+      friendName: "Eve",
+      friendFlag: "🇺🇸",
+      avatarIndex: 1,
+      elo: 1000,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("friends").doc(BOB_UID).delete()
+  );
+});
+
+test("Room chat messages: members can send & query; non-members and spoofed sender fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE_UID).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc("CHAT99").set(validRoomPayload(ALICE_UID, "govind", false))
+  );
+  await assertSucceeds(
+    bobDb.collection("rooms").doc("CHAT99").update({
+      guestId: BOB_UID,
+      guestName: "Rohan",
+      memberUids: [ALICE_UID, BOB_UID],
+      status: "playing",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc("CHAT99").collection("messages").doc("msg_1").set({
+      senderId: ALICE_UID,
+      senderName: "govind",
+      memberUids: [ALICE_UID, BOB_UID],
+      text: "Good luck!",
+      createdAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Filtered member query succeeds for Bob
+  await assertSucceeds(
+    bobDb
+      .collection("rooms")
+      .doc("CHAT99")
+      .collection("messages")
+      .where("memberUids", "array-contains", BOB_UID)
+      .get()
+  );
+
+  // Non-member Eve cannot read or write
+  await assertFails(
+    eveDb
+      .collection("rooms")
+      .doc("CHAT99")
+      .collection("messages")
+      .where("memberUids", "array-contains", EVE_UID)
+      .get()
+  );
+  await assertFails(
+    eveDb.collection("rooms").doc("CHAT99").collection("messages").doc("msg_bad").set({
+      senderId: EVE_UID,
+      senderName: "Eve",
+      memberUids: [ALICE_UID, BOB_UID],
+      text: "Intruder",
+      createdAt: new Date(Date.now() - 400),
+    })
+  );
+});
+
+test("Direct chats & messages: participants exchange messages; outsiders rejected", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE_UID).firestore();
+  const chatId = `${ALICE_UID}_${BOB_UID}`;
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    aliceDb.collection("directChats").doc(chatId).set({
+      memberUids: [ALICE_UID, BOB_UID],
+      lastMessage: "Hey, rematch?",
+      lastSenderId: ALICE_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("directChats").doc(chatId).collection("messages").doc("dm_1").set({
+      chatId,
+      senderId: ALICE_UID,
+      senderName: "govind",
+      memberUids: [ALICE_UID, BOB_UID],
+      text: "Hey, rematch?",
+      createdAt: new Date(Date.now() - 500),
+    })
+  );
+
+  await assertSucceeds(
+    bobDb.collection("directChats").where("memberUids", "array-contains", BOB_UID).get()
+  );
+  await assertSucceeds(
+    bobDb
+      .collection("directChats")
+      .doc(chatId)
+      .collection("messages")
+      .where("memberUids", "array-contains", BOB_UID)
+      .get()
+  );
+
+  // Eve cannot access Alice & Bob's direct chat
+  await assertFails(eveDb.collection("directChats").doc(chatId).get());
+  await assertFails(
+    eveDb.collection("directChats").doc(chatId).collection("messages").doc("dm_eve").set({
+      chatId,
+      senderId: EVE_UID,
+      senderName: "Eve",
+      memberUids: [ALICE_UID, BOB_UID],
+      text: "Spy",
+      createdAt: new Date(Date.now() - 400),
+    })
+  );
+});
+

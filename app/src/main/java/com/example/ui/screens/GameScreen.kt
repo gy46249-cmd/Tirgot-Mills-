@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,36 +20,53 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,12 +87,14 @@ import androidx.compose.ui.unit.dp
 import com.example.data.InviteLinks
 import com.example.data.MillsRoom
 import com.example.data.MillsSettings
+import com.example.data.RoomChatMessage
 import com.example.game.GameMode
 import com.example.game.GamePhase
 import com.example.game.GameState
 import com.example.game.Player
 import com.example.game.SoundCue
 import com.example.ui.components.MillsBoardCanvas
+import com.example.ui.theme.AccentAmberGold
 import com.example.ui.theme.CaptureCrimson
 import com.example.ui.theme.IvoryPieceBase
 import com.example.ui.theme.IvoryPieceEdge
@@ -86,7 +106,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
 
 private val QUICK_EMOTES = listOf("👋", "👏", "🔥", "🤝", "😅")
+private val ROOM_QUICK_CHATS = listOf("Good luck!", "Nice mill!", "Well played!", "Rematch?", "Add friend?")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GameScreen(
   gameState: GameState,
@@ -96,11 +118,15 @@ fun GameScreen(
   settings: MillsSettings,
   canUndo: Boolean,
   soundCues: SharedFlow<SoundCue>,
+  isOpponentFriend: Boolean = false,
+  roomMessages: List<RoomChatMessage> = emptyList(),
   onVertexTapped: (Int) -> Unit,
   onUndo: () -> Unit,
   onRestart: () -> Unit,
   onResign: () -> Unit,
   onSendEmote: (String) -> Unit,
+  onAddOpponentFriend: () -> Unit = {},
+  onSendChatMessage: (String) -> Unit = {},
   onRematch: () -> Unit,
   onBackToHome: () -> Unit,
   onOpenRules: () -> Unit,
@@ -160,6 +186,32 @@ fun GameScreen(
     if (onlineRoom != null) {
       if (onlineRoom.hostId == currentUserId) onlineRoom.guestId else onlineRoom.hostId
     } else ""
+
+  var showRoomChatSheet by remember { mutableStateOf(false) }
+  var seenMessageCount by remember(onlineRoom?.id) { mutableIntStateOf(0) }
+  var latestIncomingPreview by remember { mutableStateOf<RoomChatMessage?>(null) }
+
+  LaunchedEffect(roomMessages.size, showRoomChatSheet) {
+    if (showRoomChatSheet) {
+      seenMessageCount = roomMessages.size
+      latestIncomingPreview = null
+    } else if (roomMessages.size > seenMessageCount) {
+      val newest = roomMessages.lastOrNull()
+      if (newest != null && newest.senderId != currentUserId) {
+        latestIncomingPreview = newest
+      }
+    }
+  }
+
+  LaunchedEffect(latestIncomingPreview) {
+    if (latestIncomingPreview != null) {
+      delay(4200L)
+      latestIncomingPreview = null
+    }
+  }
+
+  val unreadCount = (roomMessages.size - seenMessageCount).coerceAtLeast(0)
+  val canFriendOpponent = isOnline && !isWaitingForOpponent && opponentUid.isNotBlank()
 
   val topEmote =
     if (onlineRoom != null && onlineRoom.lastEmote.isNotBlank() && onlineRoom.lastEmoteBy == opponentUid) {
@@ -227,6 +279,9 @@ fun GameScreen(
                 displayLabel = topPlayerLabel,
                 emote = topEmote,
                 gameState = gameState,
+                showFriendAction = canFriendOpponent,
+                isFriend = isOpponentFriend,
+                onAddFriend = onAddOpponentFriend,
               )
               TurnStatusBanner(gameState = gameState)
               PlayerTrayCard(
@@ -235,8 +290,18 @@ fun GameScreen(
                 emote = bottomEmote,
                 gameState = gameState,
               )
+              latestIncomingPreview?.let { preview ->
+                IncomingChatToastPill(
+                  message = preview,
+                  onClick = { showRoomChatSheet = true },
+                )
+              }
               if (isOnline && !isWaitingForOpponent) {
-                EmoteReactionBar(onSendEmote = onSendEmote)
+                EmoteReactionBar(
+                  unreadMessages = unreadCount,
+                  onSendEmote = onSendEmote,
+                  onOpenChat = { showRoomChatSheet = true },
+                )
               }
             }
 
@@ -277,6 +342,9 @@ fun GameScreen(
             displayLabel = topPlayerLabel,
             emote = topEmote,
             gameState = gameState,
+            showFriendAction = canFriendOpponent,
+            isFriend = isOpponentFriend,
+            onAddFriend = onAddOpponentFriend,
             modifier = Modifier.fillMaxWidth(),
           )
 
@@ -304,9 +372,19 @@ fun GameScreen(
             }
           }
 
+          latestIncomingPreview?.let { preview ->
+            IncomingChatToastPill(
+              message = preview,
+              onClick = { showRoomChatSheet = true },
+              modifier = Modifier.padding(bottom = 6.dp),
+            )
+          }
+
           if (isOnline && !isWaitingForOpponent) {
             EmoteReactionBar(
+              unreadMessages = unreadCount,
               onSendEmote = onSendEmote,
+              onOpenChat = { showRoomChatSheet = true },
               modifier = Modifier.padding(bottom = 6.dp),
             )
           }
@@ -343,8 +421,26 @@ fun GameScreen(
       GameOverOverlay(
         gameState = gameState,
         onlineRoom = onlineRoom,
+        opponentName = topPlayerLabel,
+        canAddFriend = canFriendOpponent,
+        isOpponentFriend = isOpponentFriend,
+        onAddFriend = onAddOpponentFriend,
+        onOpenChat = { showRoomChatSheet = true },
         onPlayAgain = if (isOnline) onRematch else onRestart,
         onChangeMode = onBackToHome,
+      )
+    }
+
+    if (showRoomChatSheet && onlineRoom != null) {
+      RoomChatBottomSheet(
+        opponentName = topPlayerLabel,
+        currentUserId = currentUserId,
+        messages = roomMessages,
+        canAddFriend = canFriendOpponent,
+        isOpponentFriend = isOpponentFriend,
+        onAddFriend = onAddOpponentFriend,
+        onSendMessage = onSendChatMessage,
+        onDismiss = { showRoomChatSheet = false },
       )
     }
   }
@@ -498,8 +594,45 @@ private fun WaitingForFriendCard(
 }
 
 @Composable
+private fun IncomingChatToastPill(
+  message: RoomChatMessage,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(50),
+    color = MaterialTheme.colorScheme.primaryContainer,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+    modifier = modifier.testTag("incoming_chat_toast"),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Filled.ChatBubble,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(14.dp),
+      )
+      Text(
+        text = "${message.senderName}: ${message.text}",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+}
+
+@Composable
 private fun EmoteReactionBar(
+  unreadMessages: Int,
   onSendEmote: (String) -> Unit,
+  onOpenChat: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Surface(
@@ -509,7 +642,7 @@ private fun EmoteReactionBar(
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       QUICK_EMOTES.forEach { emote ->
@@ -521,6 +654,33 @@ private fun EmoteReactionBar(
           contentAlignment = Alignment.Center,
         ) {
           Text(text = emote, style = MaterialTheme.typography.titleMedium)
+        }
+      }
+
+      Surface(
+        onClick = onOpenChat,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        modifier = Modifier.height(38.dp).testTag("open_room_chat_button"),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.ChatBubble,
+            contentDescription = "Open match chat",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp),
+          )
+          Text(
+            text = if (unreadMessages > 0) "Chat ($unreadMessages)" else "Chat",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+          )
         }
       }
     }
@@ -616,6 +776,9 @@ private fun PlayerTrayCard(
   displayLabel: String,
   emote: String?,
   gameState: GameState,
+  showFriendAction: Boolean = false,
+  isFriend: Boolean = false,
+  onAddFriend: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val isActive = !gameState.isGameOver && gameState.currentPlayer == player
@@ -705,9 +868,44 @@ private fun PlayerTrayCard(
       }
 
       Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        if (showFriendAction) {
+          Surface(
+            onClick = { if (!isFriend) onAddFriend() },
+            shape = RoundedCornerShape(50),
+            color =
+              if (isFriend) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+              else MaterialTheme.colorScheme.secondaryContainer,
+            border =
+              BorderStroke(
+                1.dp,
+                if (isFriend) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                else MaterialTheme.colorScheme.outlineVariant,
+              ),
+            modifier = Modifier.testTag("opponent_add_friend_button"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(
+                imageVector = if (isFriend) Icons.Filled.Check else Icons.Filled.PersonAdd,
+                contentDescription = if (isFriend) "Already friends" else "Add opponent as friend",
+                tint = if (isFriend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                text = if (isFriend) "Friend" else "Add",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isFriend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
+              )
+            }
+          }
+        }
         repeat(inHand) {
           Box(
             modifier =
@@ -855,6 +1053,11 @@ private fun GameBottomActions(
 private fun GameOverOverlay(
   gameState: GameState,
   onlineRoom: MillsRoom?,
+  opponentName: String,
+  canAddFriend: Boolean,
+  isOpponentFriend: Boolean,
+  onAddFriend: () -> Unit,
+  onOpenChat: () -> Unit,
   onPlayAgain: () -> Unit,
   onChangeMode: () -> Unit,
 ) {
@@ -889,7 +1092,7 @@ private fun GameOverOverlay(
       Column(
         modifier = Modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Surface(
           shape = CircleShape,
@@ -929,6 +1132,41 @@ private fun GameOverOverlay(
           MiniSummaryStat(label = "Obsidian Lost", value = gameState.obsidianCaptured.toString())
         }
 
+        if (canAddFriend) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            OutlinedButton(
+              onClick = { if (!isOpponentFriend) onAddFriend() },
+              enabled = !isOpponentFriend,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.weight(1f).height(48.dp).testTag("gameover_add_friend_button"),
+            ) {
+              Icon(
+                imageVector = if (isOpponentFriend) Icons.Filled.Check else Icons.Filled.PersonAdd,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(Modifier.width(6.dp))
+              Text(
+                text = if (isOpponentFriend) "Friend ✓" else "Add $opponentName",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            OutlinedButton(
+              onClick = onOpenChat,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.height(48.dp).testTag("gameover_chat_button"),
+            ) {
+              Icon(Icons.Filled.ChatBubble, contentDescription = "Open chat", modifier = Modifier.size(16.dp))
+              Spacer(Modifier.width(6.dp))
+              Text("Chat")
+            }
+          }
+        }
+
         Button(
           onClick = onPlayAgain,
           shape = RoundedCornerShape(14.dp),
@@ -943,6 +1181,200 @@ private fun GameOverOverlay(
           modifier = Modifier.fillMaxWidth().height(48.dp).testTag("change_mode_button"),
         ) {
           Text("Back to Lobby")
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RoomChatBottomSheet(
+  opponentName: String,
+  currentUserId: String,
+  messages: List<RoomChatMessage>,
+  canAddFriend: Boolean,
+  isOpponentFriend: Boolean,
+  onAddFriend: () -> Unit,
+  onSendMessage: (String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  var inputText by remember { mutableStateOf("") }
+  val listState = rememberLazyListState()
+
+  LaunchedEffect(messages.size) {
+    if (messages.isNotEmpty()) {
+      listState.animateScrollToItem(messages.lastIndex)
+    }
+  }
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    containerColor = MaterialTheme.colorScheme.surface,
+  ) {
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .padding(horizontal = 16.dp)
+          .padding(bottom = 18.dp)
+          .imePadding(),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Match Chat • $opponentName",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = "Send a quick message to your opponent",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        if (canAddFriend) {
+          OutlinedButton(
+            onClick = { if (!isOpponentFriend) onAddFriend() },
+            enabled = !isOpponentFriend,
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.height(40.dp).testTag("chat_sheet_add_friend_button"),
+          ) {
+            Icon(
+              imageVector = if (isOpponentFriend) Icons.Filled.Check else Icons.Filled.PersonAdd,
+              contentDescription = null,
+              modifier = Modifier.size(15.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(if (isOpponentFriend) "Friend" else "Add Friend", style = MaterialTheme.typography.labelSmall)
+          }
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+          Icon(Icons.Filled.Close, contentDescription = "Close chat")
+        }
+      }
+
+      LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 280.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        if (messages.isEmpty()) {
+          item {
+            Box(
+              modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = "No messages yet. Say hello!",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        } else {
+          items(messages, key = { it.id.ifBlank { "${it.senderId}_${it.text.hashCode()}" } }) { msg ->
+            val isMe = msg.senderId == currentUserId
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start,
+            ) {
+              Surface(
+                shape = RoundedCornerShape(16.dp),
+                color =
+                  if (isMe) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.widthIn(max = 280.dp),
+              ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                  if (!isMe) {
+                    Text(
+                      text = msg.senderName,
+                      style = MaterialTheme.typography.labelSmall,
+                      color = AccentAmberGold,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                  }
+                  Text(
+                    text = msg.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color =
+                      if (isMe) MaterialTheme.colorScheme.onPrimary
+                      else MaterialTheme.colorScheme.onSurface,
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        ROOM_QUICK_CHATS.forEach { phrase ->
+          Surface(
+            onClick = { onSendMessage(phrase) },
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+          ) {
+            Text(
+              text = phrase,
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+          }
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        OutlinedTextField(
+          value = inputText,
+          onValueChange = { if (it.length <= 240) inputText = it },
+          placeholder = { Text("Type a message...") },
+          singleLine = true,
+          shape = RoundedCornerShape(24.dp),
+          modifier = Modifier.weight(1f).testTag("room_chat_input"),
+        )
+        Surface(
+          onClick = {
+            val trimmed = inputText.trim()
+            if (trimmed.isNotEmpty()) {
+              onSendMessage(trimmed)
+              inputText = ""
+            }
+          },
+          enabled = inputText.trim().isNotEmpty(),
+          shape = CircleShape,
+          color =
+            if (inputText.trim().isNotEmpty()) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.surfaceVariant,
+          modifier = Modifier.size(48.dp).testTag("room_chat_send_button"),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.Send,
+              contentDescription = "Send match message",
+              tint =
+                if (inputText.trim().isNotEmpty()) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(20.dp),
+            )
+          }
         }
       }
     }

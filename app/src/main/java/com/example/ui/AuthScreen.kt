@@ -353,7 +353,7 @@ private suspend fun signInWithGoogleBrowser(
     val sha1 = getAppSigningSha1Hex(activity)
     val shaNote =
       if (sha1 != null && !sha1.equals(EXPECTED_CERT_HASH, ignoreCase = true)) {
-        "\nAPK SHA-1 mismatch ($sha1). Ensure debug.keystore.base64 is pushed to GitHub."
+        "\nAPK signing key mismatch. Add DEBUG_KEYSTORE_BASE64 to GitHub Secrets or use the APK built from AI Studio."
       } else {
         ""
       }

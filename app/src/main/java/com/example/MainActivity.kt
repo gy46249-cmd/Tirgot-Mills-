@@ -63,7 +63,10 @@ class MainActivity : ComponentActivity() {
           initialValue = com.example.data.MillsSettings()
         )
 
-      MillsTheme(darkThemeOverride = settings.darkThemeOverride) {
+      MillsTheme(
+        darkThemeOverride = settings.darkThemeOverride,
+        boardSkin = settings.boardSkin,
+      ) {
         AppContent(
           pendingInviteCode = pendingInviteCode,
           onInviteConsumed = { pendingInviteCode = null },
@@ -179,6 +182,9 @@ private fun OfflineOnlyShell(
         userProfile = null,
         displayName = settings.localPlayerName,
         myRooms = emptyList(),
+        friends = settings.friends,
+        directChats = emptyList(),
+        activeDirectMessages = settings.directMessages,
         settings = settings,
         isBusy = false,
         errorMessage = null,
@@ -187,7 +193,20 @@ private fun OfflineOnlyShell(
         onAuthSuccess = onAuthSuccess,
         onUpdateNickname = { offlineVm.setLocalPlayerName(it) },
         onSelectFlag = { offlineVm.setCountryFlag(it) },
+        onSelectAvatar = { offlineVm.setAvatarIndex(it) },
+        onSelectStake = { offlineVm.setMatchStake(it) },
         onClaimBonusCoins = { offlineVm.claimBonusCoins() },
+        onClaimDailyStreak = { offlineVm.claimDailyStreak() },
+        onClaimFreeCoins = { offlineVm.claimFreeCoins() },
+        onUnlockPro = { offlineVm.unlockProWithCoins() },
+        onSelectOrBuySkin = { offlineVm.selectOrBuyBoardSkin(it) },
+        onAddFriend = { uid, name, flag, avatarIdx, elo ->
+          offlineVm.addFriend(uid, name, flag, avatarIdx, elo)
+        },
+        onRemoveFriend = { offlineVm.removeFriend(it) },
+        onOpenDirectChatPeer = {},
+        onSendDirectMessage = { friend, text -> offlineVm.sendDirectMessage(friend, text) },
+        onChallengeFriend = { showSignInSheet = true },
         onCreateFriendRoom = { showSignInSheet = true },
         onJoinFriendRoom = { showSignInSheet = true },
         onQuickMatch = { showSignInSheet = true },
@@ -283,7 +302,11 @@ private fun AuthenticatedMillsApp(
   val settings by viewModel.settings.collectAsStateWithLifecycle()
   val profileState by viewModel.userProfile.collectAsStateWithLifecycle()
   val myRooms by viewModel.myRooms.collectAsStateWithLifecycle()
+  val friends by viewModel.friends.collectAsStateWithLifecycle()
+  val directChats by viewModel.directChats.collectAsStateWithLifecycle()
+  val activeDirectMessages by viewModel.activeDirectMessages.collectAsStateWithLifecycle()
   val activeRoom by viewModel.activeRoom.collectAsStateWithLifecycle()
+  val roomMessages by viewModel.roomMessages.collectAsStateWithLifecycle()
   val onlineGameState by viewModel.onlineGameState.collectAsStateWithLifecycle()
   val offlineGameState by viewModel.offlineGameState.collectAsStateWithLifecycle()
   val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
@@ -317,6 +340,9 @@ private fun AuthenticatedMillsApp(
         userProfile = userProfile,
         displayName = displayName,
         myRooms = myRooms,
+        friends = friends,
+        directChats = directChats,
+        activeDirectMessages = activeDirectMessages,
         settings = settings,
         isBusy = isBusy,
         errorMessage = errorMessage,
@@ -324,12 +350,25 @@ private fun AuthenticatedMillsApp(
         onRequireSignIn = {},
         onAuthSuccess = {},
         onUpdateNickname = { viewModel.updateNickname(it) },
-        onSelectFlag = { flag ->
-          // Save country flag locally via settings
-          // Delegated through viewModel
-          viewModel.setCountryFlag(flag)
-        },
+        onSelectFlag = { viewModel.setCountryFlag(it) },
+        onSelectAvatar = { viewModel.setAvatarIndex(it) },
+        onSelectStake = { viewModel.setMatchStake(it) },
         onClaimBonusCoins = { viewModel.claimBonusCoins() },
+        onClaimDailyStreak = { viewModel.claimDailyStreak() },
+        onClaimFreeCoins = { viewModel.claimFreeCoins() },
+        onUnlockPro = { viewModel.unlockProWithCoins() },
+        onSelectOrBuySkin = { viewModel.selectOrBuyBoardSkin(it) },
+        onAddFriend = { uid, name, flag, avatarIdx, elo ->
+          viewModel.addFriend(uid, name, flag, avatarIdx, elo)
+        },
+        onRemoveFriend = { viewModel.removeFriend(it) },
+        onOpenDirectChatPeer = { viewModel.selectDirectChatPeer(it) },
+        onSendDirectMessage = { friend, text -> viewModel.sendDirectMessage(friend, text) },
+        onChallengeFriend = { friend ->
+          viewModel.challengeFriendToMatch(friend) {
+            navController.navigate(ROUTE_ONLINE_GAME) { launchSingleTop = true }
+          }
+        },
         onCreateFriendRoom = {
           viewModel.createFriendRoom {
             navController.navigate(ROUTE_ONLINE_GAME) { launchSingleTop = true }
@@ -366,6 +405,8 @@ private fun AuthenticatedMillsApp(
 
     composable(ROUTE_ONLINE_GAME) {
       val stateToRender = onlineGameState ?: offlineGameState
+      val opponentUid = activeRoom?.opponentUid(currentUserId).orEmpty()
+      val isOppFriend = opponentUid.isNotBlank() && friends.any { it.uid == opponentUid }
       GameScreen(
         gameState = stateToRender,
         onlineRoom = activeRoom,
@@ -374,11 +415,15 @@ private fun AuthenticatedMillsApp(
         settings = settings,
         canUndo = false,
         soundCues = viewModel.soundCues,
+        isOpponentFriend = isOppFriend,
+        roomMessages = roomMessages,
         onVertexTapped = { viewModel.onOnlineVertexTapped(it) },
         onUndo = {},
         onRestart = {},
         onResign = { viewModel.resignOnlineMatch() },
         onSendEmote = { viewModel.sendEmote(it) },
+        onAddOpponentFriend = { viewModel.addCurrentOpponentAsFriend() },
+        onSendChatMessage = { viewModel.sendRoomChatMessage(it) },
         onRematch = { viewModel.requestRematch() },
         onBackToHome = {
           viewModel.leaveOnlineRoom()

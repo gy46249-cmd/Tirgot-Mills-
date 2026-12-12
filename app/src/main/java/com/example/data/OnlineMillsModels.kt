@@ -27,6 +27,53 @@ data class UserProfile(
 
 @Keep
 @IgnoreExtraProperties
+data class FriendLink(
+  @DocumentId val id: String = "",
+  val friendUid: String = "",
+  val friendName: String = "Player",
+  val friendFlag: String = "🇮🇳",
+  val avatarIndex: Long = 0L,
+  val elo: Long = 1000L,
+  @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class RoomChatMessage(
+  @DocumentId val id: String = "",
+  val senderId: String = "",
+  val senderName: String = "Player",
+  val memberUids: List<String> = emptyList(),
+  val text: String = "",
+  @ServerTimestamp val createdAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class DirectChatThread(
+  @DocumentId val id: String = "",
+  val memberUids: List<String> = emptyList(),
+  val lastMessage: String = "",
+  val lastSenderId: String = "",
+  @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class DirectChatMessage(
+  @DocumentId val id: String = "",
+  val chatId: String = "",
+  val senderId: String = "",
+  val senderName: String = "Player",
+  val memberUids: List<String> = emptyList(),
+  val text: String = "",
+  @ServerTimestamp val createdAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
 data class MillsRoom(
   @DocumentId val id: String = "",
   val hostId: String = "",
@@ -67,6 +114,10 @@ data class MillsRoom(
     } else {
       hostName.ifBlank { "Opponent" }
     }
+  }
+
+  fun opponentUid(uid: String): String {
+    return if (uid == hostId) guestId else hostId
   }
 
   fun toGameState(localUid: String, selectedIndex: Int? = null): GameState {

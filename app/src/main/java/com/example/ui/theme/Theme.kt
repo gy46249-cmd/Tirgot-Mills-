@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.example.data.BoardSkin
 
 @Immutable
 data class MillsBoardColors(
@@ -25,7 +26,7 @@ data class MillsBoardColors(
   val isDark: Boolean,
 )
 
-// Warm classic maple/oak wooden board inside the dark slate UI (matches screenshot!)
+// Warm classic maple/oak wooden board inside the dark slate UI
 val DarkBoardColors =
   MillsBoardColors(
     boardSurfaceTop = WoodLight,
@@ -41,13 +42,13 @@ val DarkBoardColors =
     isDark = true,
   )
 
-// Deep Walnut alternative board for Light Mode
+// Deep Walnut board
 val LightBoardColors =
   MillsBoardColors(
-    boardSurfaceTop = Color(0xFF3A2920),
+    boardSurfaceTop = Color(0xFF473327),
     boardSurfaceBottom = Color(0xFF261A14),
-    boardBorder = Color(0xFF634734),
-    boardInnerFrame = Color(0xFF8C6645),
+    boardBorder = Color(0xFF6B4C38),
+    boardInnerFrame = Color(0xFF9C724D),
     lineColor = Color(0xFFE0B36B),
     nodeSocketFill = Color(0xFF1D130E),
     nodeSocketStroke = Color(0xFFB48844),
@@ -56,6 +57,44 @@ val LightBoardColors =
     captureHighlight = CaptureCrimson,
     isDark = false,
   )
+
+val EmeraldFeltBoardColors =
+  MillsBoardColors(
+    boardSurfaceTop = Color(0xFF265E43),
+    boardSurfaceBottom = Color(0xFF143625),
+    boardBorder = Color(0xFF5D4024),
+    boardInnerFrame = Color(0xFFD8B872),
+    lineColor = Color(0xFFECDFC4),
+    nodeSocketFill = Color(0xFF0E261A),
+    nodeSocketStroke = Color(0xFFCBB07A),
+    millGlow = MillGoldGlow,
+    validMove = Color(0xFF81E0A0),
+    captureHighlight = CaptureCrimson,
+    isDark = true,
+  )
+
+val ObsidianGoldBoardColors =
+  MillsBoardColors(
+    boardSurfaceTop = Color(0xFF34373F),
+    boardSurfaceBottom = Color(0xFF1D1F25),
+    boardBorder = Color(0xFF876B32),
+    boardInnerFrame = Color(0xFFE6BE6A),
+    lineColor = Color(0xFFF2C14E),
+    nodeSocketFill = Color(0xFF121317),
+    nodeSocketStroke = Color(0xFFD0A347),
+    millGlow = Color(0xFFFFD86B),
+    validMove = Color(0xFF5ED493),
+    captureHighlight = CaptureCrimson,
+    isDark = true,
+  )
+
+fun boardColorsFor(skin: BoardSkin): MillsBoardColors =
+  when (skin) {
+    BoardSkin.CLASSIC_OAK -> DarkBoardColors
+    BoardSkin.DARK_WALNUT -> LightBoardColors
+    BoardSkin.EMERALD_FELT -> EmeraldFeltBoardColors
+    BoardSkin.OBSIDIAN_GOLD -> ObsidianGoldBoardColors
+  }
 
 val LocalMillsBoardColors = staticCompositionLocalOf { DarkBoardColors }
 
@@ -110,11 +149,12 @@ private val LightColorScheme =
 @Composable
 fun MillsTheme(
   darkThemeOverride: Boolean? = true,
+  boardSkin: BoardSkin = BoardSkin.CLASSIC_OAK,
   content: @Composable () -> Unit,
 ) {
   val useDark = darkThemeOverride ?: isSystemInDarkTheme()
   val colorScheme = if (useDark) DarkColorScheme else LightColorScheme
-  val boardColors = if (useDark) DarkBoardColors else LightBoardColors
+  val boardColors = boardColorsFor(boardSkin)
 
   CompositionLocalProvider(LocalMillsBoardColors provides boardColors) {
     MaterialTheme(

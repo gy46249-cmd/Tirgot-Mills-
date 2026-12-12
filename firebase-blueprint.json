@@ -51,168 +51,168 @@
         "updatedAt"
       ]
     },
+    "FriendLink": {
+      "title": "FriendLink",
+      "description": "Saved friend entry scoped inside /users/{userId}/friends/{friendId}.",
+      "type": "object",
+      "properties": {
+        "friendUid": {
+          "type": "string",
+          "description": "Unique identifier or UID of the friend."
+        },
+        "friendName": {
+          "type": "string",
+          "description": "Display name of the friend."
+        },
+        "friendFlag": {
+          "type": "string",
+          "description": "Country flag emoji of the friend."
+        },
+        "avatarIndex": {
+          "type": "integer",
+          "description": "Avatar preset index."
+        },
+        "elo": {
+          "type": "integer",
+          "description": "Last known Elo rating of the friend."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when friend was added."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when friend info was updated."
+        }
+      },
+      "required": [
+        "friendUid",
+        "friendName",
+        "friendFlag",
+        "avatarIndex",
+        "elo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "MillsRoom": {
       "title": "MillsRoom",
       "description": "Real-time Nine Men's Morris multiplayer room and synchronized board state.",
       "type": "object",
       "properties": {
-        "hostId": {
-          "type": "string",
-          "description": "UID of the room creator (plays Ivory)."
-        },
-        "hostName": {
-          "type": "string",
-          "description": "Display name of host player."
-        },
-        "guestId": {
-          "type": "string",
-          "description": "UID of guest player (plays Obsidian), empty string while waiting."
-        },
-        "guestName": {
-          "type": "string",
-          "description": "Display name of guest player."
-        },
-        "memberUids": {
-          "type": "array",
-          "description": "Participant UIDs in the room (1 while waiting, 2 while playing)."
-        },
-        "publicMatch": {
-          "type": "boolean",
-          "description": "True for Quick Match public rooms, false for private friend invite rooms."
-        },
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "guestId": { "type": "string" },
+        "guestName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "publicMatch": { "type": "boolean" },
         "status": {
           "type": "string",
-          "enum": ["waiting", "playing", "finished", "abandoned"],
-          "description": "Room lifecycle state."
+          "enum": ["waiting", "playing", "finished", "abandoned"]
         },
-        "allowFlying": {
-          "type": "boolean",
-          "description": "Whether 3-piece flying rule is enabled."
-        },
-        "board": {
-          "type": "array",
-          "description": "24-element board state where each element is '', 'IVORY', or 'OBSIDIAN'."
-        },
+        "allowFlying": { "type": "boolean" },
+        "board": { "type": "array" },
         "currentPlayer": {
           "type": "string",
-          "enum": ["IVORY", "OBSIDIAN"],
-          "description": "Player whose turn it currently is."
+          "enum": ["IVORY", "OBSIDIAN"]
         },
-        "ivoryInHand": {
-          "type": "integer",
-          "description": "Remaining unplaced pieces for Ivory."
-        },
-        "obsidianInHand": {
-          "type": "integer",
-          "description": "Remaining unplaced pieces for Obsidian."
-        },
-        "ivoryCaptured": {
-          "type": "integer",
-          "description": "Ivory pieces captured so far."
-        },
-        "obsidianCaptured": {
-          "type": "integer",
-          "description": "Obsidian pieces captured so far."
-        },
-        "mustRemove": {
-          "type": "boolean",
-          "description": "True if current player just formed a mill and must capture an opponent piece."
-        },
-        "movesSinceCapture": {
-          "type": "integer",
-          "description": "Half-moves since last capture during moving phase."
-        },
-        "moveCount": {
-          "type": "integer",
-          "description": "Total moves played."
-        },
-        "lastMoveFrom": {
-          "type": "integer",
-          "description": "Previous vertex index (-1 if none)."
-        },
-        "lastMoveTo": {
-          "type": "integer",
-          "description": "Destination/placed vertex index (-1 if none)."
-        },
+        "ivoryInHand": { "type": "integer" },
+        "obsidianInHand": { "type": "integer" },
+        "ivoryCaptured": { "type": "integer" },
+        "obsidianCaptured": { "type": "integer" },
+        "mustRemove": { "type": "boolean" },
+        "movesSinceCapture": { "type": "integer" },
+        "moveCount": { "type": "integer" },
+        "lastMoveFrom": { "type": "integer" },
+        "lastMoveTo": { "type": "integer" },
         "winner": {
           "type": "string",
-          "enum": ["", "IVORY", "OBSIDIAN"],
-          "description": "Winner side or empty string."
+          "enum": ["", "IVORY", "OBSIDIAN"]
         },
-        "drawMatch": {
-          "type": "boolean",
-          "description": "True if match ended in a draw."
-        },
-        "winReason": {
-          "type": "string",
-          "description": "Human-readable end-of-game reason."
-        },
-        "lastEmote": {
-          "type": "string",
-          "description": "Most recent quick reaction emote."
-        },
-        "lastEmoteBy": {
-          "type": "string",
-          "description": "UID of player who sent lastEmote."
-        },
-        "rematchRoomId": {
-          "type": "string",
-          "description": "Room ID created for rematch."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of room creation."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of latest move or update."
-        }
+        "drawMatch": { "type": "boolean" },
+        "winReason": { "type": "string" },
+        "lastEmote": { "type": "string" },
+        "lastEmoteBy": { "type": "string" },
+        "rematchRoomId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "hostId",
-        "hostName",
-        "guestId",
-        "guestName",
-        "memberUids",
-        "publicMatch",
-        "status",
-        "allowFlying",
-        "board",
-        "currentPlayer",
-        "ivoryInHand",
-        "obsidianInHand",
-        "ivoryCaptured",
-        "obsidianCaptured",
-        "mustRemove",
-        "movesSinceCapture",
-        "moveCount",
-        "lastMoveFrom",
-        "lastMoveTo",
-        "winner",
-        "drawMatch",
-        "winReason",
-        "lastEmote",
-        "lastEmoteBy",
-        "rematchRoomId",
-        "createdAt",
-        "updatedAt"
+        "hostId", "hostName", "guestId", "guestName", "memberUids",
+        "publicMatch", "status", "allowFlying", "board", "currentPlayer",
+        "ivoryInHand", "obsidianInHand", "ivoryCaptured", "obsidianCaptured",
+        "mustRemove", "movesSinceCapture", "moveCount", "lastMoveFrom",
+        "lastMoveTo", "winner", "drawMatch", "winReason", "lastEmote",
+        "lastEmoteBy", "rematchRoomId", "createdAt", "updatedAt"
       ]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "In-match chat message inside /rooms/{roomId}/messages/{messageId}.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "memberUids", "text", "createdAt"]
+    },
+    "DirectChat": {
+      "title": "DirectChat",
+      "description": "1-on-1 direct messaging thread between two users.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "lastMessage": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "lastMessage", "lastSenderId", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Single message inside /directChats/{chatId}/messages/{messageId}.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "senderId", "senderName", "memberUids", "text", "createdAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
-      "schema": {
-        "$ref": "#/entities/UserProfile"
-      },
+      "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Per-user profile and online match statistics."
     },
+    "/users/{userId}/friends/{friendId}": {
+      "schema": { "$ref": "#/entities/FriendLink" },
+      "description": "Per-user saved friends list."
+    },
     "/rooms/{roomId}": {
-      "schema": {
-        "$ref": "#/entities/MillsRoom"
-      },
+      "schema": { "$ref": "#/entities/MillsRoom" },
       "description": "Real-time Nine Men's Morris multiplayer rooms keyed by invite code."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomMessage" },
+      "description": "Real-time chat messages exchanged inside an online match room."
+    },
+    "/directChats/{chatId}": {
+      "schema": { "$ref": "#/entities/DirectChat" },
+      "description": "1-on-1 direct message thread metadata between two friends."
+    },
+    "/directChats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "1-on-1 direct messages between friends."
     }
   }
 }

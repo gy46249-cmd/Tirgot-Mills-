@@ -37,6 +37,23 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidFriendLink(data) {
+      return data.friendUid is string &&
+             isValidId(data.friendUid) &&
+             data.friendName is string &&
+             data.friendName.size() >= 1 &&
+             data.friendName.size() <= 24 &&
+             data.friendFlag is string &&
+             data.friendFlag.size() >= 1 &&
+             data.friendFlag.size() <= 16 &&
+             data.avatarIndex is int &&
+             data.avatarIndex >= 0 && data.avatarIndex <= 20 &&
+             data.elo is int &&
+             data.elo >= 0 && data.elo <= 10000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     function isValidRoom(data) {
       return data.hostId is string && isValidId(data.hostId) &&
              data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 24 &&
@@ -80,6 +97,39 @@ service cloud.firestore {
       ];
     }
 
+    function isValidRoomMessage(data) {
+      return data.senderId is string && isValidId(data.senderId) &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 24 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+             data.memberUids[0] is string &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 240 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidDirectChat(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && isValidId(data.memberUids[0]) &&
+             data.memberUids[1] is string && isValidId(data.memberUids[1]) &&
+             data.memberUids[0] != data.memberUids[1] &&
+             data.lastMessage is string && data.lastMessage.size() <= 240 &&
+             data.lastSenderId is string && isValidId(data.lastSenderId) &&
+             data.lastSenderId in data.memberUids &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDirectMessage(data) {
+      return data.chatId is string && isValidId(data.chatId) &&
+             data.senderId is string && isValidId(data.senderId) &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 24 &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && isValidId(data.memberUids[0]) &&
+             data.memberUids[1] is string && isValidId(data.memberUids[1]) &&
+             data.senderId in data.memberUids &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 240 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
@@ -101,6 +151,31 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'wins', 'losses', 'draws', 'rating', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /friends/{friendId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(friendId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(friendId) &&
+                         request.auth.uid == userId &&
+                         incoming().friendUid == friendId &&
+                         incoming().keys().hasAll(['friendUid', 'friendName', 'friendFlag', 'avatarIndex', 'elo', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['friendUid', 'friendName', 'friendFlag', 'avatarIndex', 'elo', 'createdAt', 'updatedAt']) &&
+                         isValidFriendLink(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(friendId) &&
+                         request.auth.uid == userId &&
+                         incoming().friendUid == existing().friendUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidFriendLink(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['friendName', 'friendFlag', 'avatarIndex', 'elo', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(friendId) && request.auth.uid == userId;
+      }
     }
 
     match /rooms/{roomId} {
@@ -201,6 +276,88 @@ service cloud.firestore {
                        isValidId(roomId) &&
                        existing().hostId == request.auth.uid &&
                        existing().status == 'waiting';
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+                      isValidId(roomId) &&
+                      isValidId(messageId) &&
+                      request.auth.uid in existing().memberUids;
+
+        allow list: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       request.auth.uid in existing().memberUids &&
+                       exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['senderId', 'senderName', 'memberUids', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderId', 'senderName', 'memberUids', 'text', 'createdAt']) &&
+                         isValidRoomMessage(incoming()) &&
+                         incoming().senderId == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids == incoming().memberUids &&
+                         request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids;
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /directChats/{chatId} {
+      allow get: if isSignedIn() &&
+                    isValidId(chatId) &&
+                    request.auth.uid in existing().memberUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       incoming().keys().hasAll(['memberUids', 'lastMessage', 'lastSenderId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUids', 'lastMessage', 'lastSenderId', 'createdAt', 'updatedAt']) &&
+                       isValidDirectChat(incoming()) &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().lastSenderId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       isValidDirectChat(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().lastSenderId == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+                      isValidId(chatId) &&
+                      isValidId(messageId) &&
+                      request.auth.uid in existing().memberUids;
+
+        allow list: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       request.auth.uid in existing().memberUids &&
+                       exists(/databases/$(database)/documents/directChats/$(chatId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/directChats/$(chatId)).data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['chatId', 'senderId', 'senderName', 'memberUids', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['chatId', 'senderId', 'senderName', 'memberUids', 'text', 'createdAt']) &&
+                         isValidDirectMessage(incoming()) &&
+                         incoming().chatId == chatId &&
+                         incoming().senderId == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         exists(/databases/$(database)/documents/directChats/$(chatId)) &&
+                         get(/databases/$(database)/documents/directChats/$(chatId)).data.memberUids == incoming().memberUids;
+
+        allow update, delete: if false;
+      }
     }
   }
 }

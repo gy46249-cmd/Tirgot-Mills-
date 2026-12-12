@@ -21,13 +21,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import com.example.ui.theme.IvoryPieceBase
 import com.example.ui.theme.IvoryPieceEdge
 import com.example.ui.theme.IvoryPieceHighlight
+import com.example.ui.theme.LocalMillsBoardColors
 import com.example.ui.theme.ObsidianPieceBase
 import com.example.ui.theme.ObsidianPieceEdge
 import com.example.ui.theme.ObsidianPieceHighlight
-import com.example.ui.theme.WoodDark
-import com.example.ui.theme.WoodLight
-import com.example.ui.theme.WoodLine
-import com.example.ui.theme.WoodMid
 
 /**
  * Crisp 3D isometric wooden Nine Men's Morris board illustration with white & black pieces
@@ -35,6 +32,7 @@ import com.example.ui.theme.WoodMid
  */
 @Composable
 fun IsometricMillsBoard(modifier: Modifier = Modifier) {
+  val boardColors = LocalMillsBoardColors.current
   val infiniteTransition = rememberInfiniteTransition(label = "iso_float")
   val floatOffset by
     infiniteTransition.animateFloat(
@@ -92,7 +90,7 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
       }
     drawPath(
       leftFace,
-      brush = Brush.verticalGradient(listOf(WoodMid, WoodDark)),
+      brush = Brush.verticalGradient(listOf(boardColors.boardSurfaceBottom, boardColors.boardBorder)),
     )
 
     // Right-bottom 3D bevel face
@@ -106,7 +104,7 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
       }
     drawPath(
       rightFace,
-      brush = Brush.verticalGradient(listOf(Color(0xFFAD743B), Color(0xFF6B411C))),
+      brush = Brush.verticalGradient(listOf(boardColors.boardBorder, boardColors.nodeSocketFill)),
     )
 
     // Top wooden slab face
@@ -122,22 +120,22 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
       topFace,
       brush =
         Brush.linearGradient(
-          colors = listOf(WoodLight, WoodMid, Color(0xFFDAA46B)),
+          colors = listOf(boardColors.boardSurfaceTop, boardColors.boardSurfaceBottom, boardColors.boardSurfaceTop),
           start = topCorner,
           end = bottomCorner,
         ),
     )
 
-    // Crisp cream-wood rim highlight along front edges
+    // Crisp rim highlight along front edges
     drawLine(
-      color = Color(0xFFF6DFBE),
+      color = boardColors.boardInnerFrame.copy(alpha = 0.85f),
       start = leftCorner,
       end = bottomCorner,
       strokeWidth = 3f,
       cap = StrokeCap.Round,
     )
     drawLine(
-      color = Color(0xFFF6DFBE),
+      color = boardColors.boardInnerFrame.copy(alpha = 0.85f),
       start = bottomCorner,
       end = rightCorner,
       strokeWidth = 3f,
@@ -162,7 +160,7 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
         }
       drawPath(
         ringPath,
-        color = WoodLine,
+        color = boardColors.lineColor,
         style = Stroke(width = lineStroke, join = StrokeJoin.Round),
       )
     }
@@ -176,7 +174,7 @@ fun IsometricMillsBoard(modifier: Modifier = Modifier) {
         iso(-0.86f, 0f) to iso(-0.27f, 0f),
       )
     for ((p1, p2) in spokePairs) {
-      drawLine(WoodLine, p1, p2, strokeWidth = lineStroke, cap = StrokeCap.Round)
+      drawLine(boardColors.lineColor, p1, p2, strokeWidth = lineStroke, cap = StrokeCap.Round)
     }
 
     // Place sample white and black discs on board intersections

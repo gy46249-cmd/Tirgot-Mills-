@@ -39,7 +39,7 @@ jobs:
         run: |
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             echo "Restoring debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > debug.keystore
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d ' \n\r\t' | base64 -d > debug.keystore
           elif [ -f debug.keystore.base64 ]; then
             echo "Restoring debug.keystore from debug.keystore.base64"
             base64 -d debug.keystore.base64 > debug.keystore

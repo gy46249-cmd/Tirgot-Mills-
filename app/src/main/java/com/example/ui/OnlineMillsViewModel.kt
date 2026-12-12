@@ -3,11 +3,18 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.BoardSkin
+import com.example.data.DirectChatMessage
+import com.example.data.DirectChatThread
+import com.example.data.DirectMessageRecord
+import com.example.data.FriendLink
+import com.example.data.FriendRecord
 import com.example.data.InviteLinks
 import com.example.data.MillsRoom
 import com.example.data.MillsSettings
 import com.example.data.OnlineMillsRepository
 import com.example.data.PreferencesRepository
+import com.example.data.RoomChatMessage
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.game.AiDifficulty
@@ -42,20 +49,24 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.random.Random
 
 private data class StealthPersona(
   val uid: String,
   val name: String,
   val difficulty: AiDifficulty,
+  val flag: String,
+  val avatarIndex: Int,
+  val elo: Double,
 )
 
 private val STEALTH_PERSONAS =
   listOf(
-    StealthPersona(uid = "op_jhallo", name = "jhallo", difficulty = AiDifficulty.MEDIUM),
-    StealthPersona(uid = "op_sridevi", name = "Sridevi", difficulty = AiDifficulty.MEDIUM),
-    StealthPersona(uid = "op_nitin", name = "Nitin", difficulty = AiDifficulty.HARD),
-    StealthPersona(uid = "op_krishna", name = "Krishna", difficulty = AiDifficulty.EASY),
+    StealthPersona(uid = "op_jhallo", name = "jhallo", difficulty = AiDifficulty.MEDIUM, flag = "🇮🇳", avatarIndex = 1, elo = 1020.0),
+    StealthPersona(uid = "op_sridevi", name = "Sridevi", difficulty = AiDifficulty.MEDIUM, flag = "🇮🇳", avatarIndex = 3, elo = 1055.0),
+    StealthPersona(uid = "op_nitin", name = "Nitin", difficulty = AiDifficulty.HARD, flag = "🇮🇳", avatarIndex = 5, elo = 1175.0),
+    StealthPersona(uid = "op_krishna", name = "Krishna", difficulty = AiDifficulty.EASY, flag = "🇮🇳", avatarIndex = 2, elo = 945.0),
   )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -110,6 +121,7 @@ class OnlineMillsViewModel(
   val activeRoomId: StateFlow<String?> = _activeRoomId.asStateFlow()
 
   private val _stealthRoom = MutableStateFlow<MillsRoom?>(null)
+  private val _stealthRoomMessages = MutableStateFlow<List<RoomChatMessage>>(emptyList())
 
   private val _onlineSelectedIndex = MutableStateFlow<Int?>(null)
 
@@ -139,6 +151,104 @@ class OnlineMillsViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = null,
+      )
+
+  private val firestoreRoomMessages: Flow<List<RoomChatMessage>> =
+    _activeRoomId.flatMapLatest { roomId ->
+      if (roomId.isNullOrBlank()) {
+        flowOf(emptyList())
+      } else {
+        onlineRepo.observeRoomMessages(roomId)
+      }
+    }
+
+  val roomMessages: StateFlow<List<RoomChatMessage>> =
+    combine(firestoreRoomMessages, _stealthRoomMessages, _stealthRoom) { remoteMsgs, stealthMsgs, stealth ->
+        if (stealth != null) stealthMsgs else remoteMsgs
+      }
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+      )
+
+  private val firestoreFriends: Flow<List<FriendLink>> =
+    onlineRepo.observeFriends(currentUserId).catch { error ->
+      val firestoreError =
+        generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+      if (firestoreError == null && error is CancellationException) throw error
+      Log.w(TAG, "Error observing friends", firestoreError ?: error)
+      emit(emptyList())
+    }
+
+  val friends: StateFlow<List<FriendRecord>> =
+    combine(firestoreFriends, settings) { cloudLinks, localSettings ->
+        val cloudMapped =
+          cloudLinks.map { link ->
+            FriendRecord(
+              uid = link.friendUid.ifBlank { link.id },
+              name = link.friendName,
+              flag = link.friendFlag,
+              avatarIndex = link.avatarIndex.toInt(),
+              elo = link.elo.toInt(),
+              addedAtMs = (link.createdAt?.seconds ?: 0L) * 1000L,
+            )
+          }
+        (cloudMapped + localSettings.friends).distinctBy { it.uid }
+      }
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+      )
+
+  val directChats: StateFlow<List<DirectChatThread>> =
+    onlineRepo
+      .observeDirectChats(currentUserId)
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+      )
+
+  private val _activeChatPeerUid = MutableStateFlow<String?>(null)
+  val activeChatPeerUid: StateFlow<String?> = _activeChatPeerUid.asStateFlow()
+
+  private val firestoreDirectMessages: Flow<List<DirectChatMessage>> =
+    _activeChatPeerUid.flatMapLatest { peerUid ->
+      if (peerUid.isNullOrBlank() || isSimulatedOrLocalPeer(peerUid)) {
+        flowOf(emptyList())
+      } else {
+        onlineRepo.observeDirectMessages(peerUid)
+      }
+    }
+
+  val activeDirectMessages: StateFlow<List<DirectMessageRecord>> =
+    combine(_activeChatPeerUid, firestoreDirectMessages, settings) { peerUid, remoteMsgs, localSettings ->
+        if (peerUid.isNullOrBlank()) {
+          emptyList()
+        } else {
+          val localForPeer = localSettings.directMessages.filter { it.friendUid == peerUid }
+          val remoteForPeer =
+            remoteMsgs.map { msg ->
+              DirectMessageRecord(
+                id = msg.id,
+                friendUid = peerUid,
+                senderId = msg.senderId,
+                senderName = msg.senderName,
+                text = msg.text,
+                timestampMs = (msg.createdAt?.seconds ?: 0L) * 1000L + (msg.createdAt?.nanoseconds ?: 0) / 1_000_000L,
+              )
+            }
+          (remoteForPeer + localForPeer)
+            .distinctBy { it.id }
+            .sortedBy { it.timestampMs }
+        }
+      }
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
       )
 
   val onlineGameState: StateFlow<GameState?> =
@@ -179,6 +289,8 @@ class OnlineMillsViewModel(
   private var matchmakingFallbackJob: Job? = null
   private var stealthTurnJob: Job? = null
   private var stealthEmoteJob: Job? = null
+  private var stealthChatReplyJob: Job? = null
+  private var stealthDirectReplyJob: Job? = null
   private var activeStealthPersona: StealthPersona? = null
   private var lastStealthPersonaUid: String? = null
   private var lastObservedBoardKey: String? = null
@@ -202,11 +314,23 @@ class OnlineMillsViewModel(
         if (room != null && room.status == "finished" && room.id !in recordedOnlineRoomOutcomes) {
           recordedOnlineRoomOutcomes.add(room.id)
           val localSide = room.localPlayerSide(currentUserId)
-          val won = room.winner == localSide.name
+          val won = !room.drawMatch && room.winner == localSide.name
           onlineRepo.recordOnlineOutcome(won = won, isDraw = room.drawMatch)
-          if (room.drawMatch || won) {
-            prefsRepo.recordMatchResult(isVsAi = false, humanWon = won)
-          }
+          val oppName = room.opponentName(currentUserId)
+          val persona = activeStealthPersona?.takeIf { _stealthRoom.value?.id == room.id }
+          val oppUid = persona?.uid ?: room.opponentUid(currentUserId)
+          prefsRepo.recordDetailedMatch(
+            isOnline = true,
+            isVsAi = false,
+            aiDifficulty = null,
+            humanWon = won,
+            isDraw = room.drawMatch,
+            opponentUid = oppUid,
+            opponentName = oppName,
+            opponentFlag = persona?.flag ?: "🌍",
+            opponentAvatarIndex = persona?.avatarIndex ?: (abs(oppName.hashCode()) % 8),
+            opponentElo = persona?.elo ?: 1040.0,
+          )
           _soundCues.tryEmit(SoundCue.WIN)
         }
 
@@ -251,8 +375,32 @@ class OnlineMillsViewModel(
     viewModelScope.launch { prefsRepo.setCountryFlag(flag) }
   }
 
+  fun setAvatarIndex(index: Int) {
+    viewModelScope.launch { prefsRepo.setAvatarIndex(index) }
+  }
+
+  fun setMatchStake(stake: Int) {
+    viewModelScope.launch { prefsRepo.setMatchStake(stake) }
+  }
+
   fun claimBonusCoins() {
     viewModelScope.launch { prefsRepo.addCoins(25) }
+  }
+
+  fun claimDailyStreak() {
+    viewModelScope.launch { prefsRepo.claimDailyStreak() }
+  }
+
+  fun claimFreeCoins() {
+    viewModelScope.launch { prefsRepo.claimFreeCoins() }
+  }
+
+  fun unlockProWithCoins() {
+    viewModelScope.launch { prefsRepo.unlockProWithCoins() }
+  }
+
+  fun selectOrBuyBoardSkin(skin: BoardSkin) {
+    viewModelScope.launch { prefsRepo.selectOrBuyBoardSkin(skin) }
   }
 
   fun createFriendRoom(onRoomCreated: (String) -> Unit) {
@@ -435,6 +583,159 @@ class OnlineMillsViewModel(
     }
   }
 
+  fun sendRoomChatMessage(rawText: String) {
+    val cleanText = rawText.trim().take(240)
+    if (cleanText.isEmpty()) return
+
+    val stealth = _stealthRoom.value
+    if (stealth != null) {
+      if (stealth.status !in listOf("playing", "finished")) return
+      val msg =
+        RoomChatMessage(
+          id = "s_${System.currentTimeMillis()}_${cleanText.hashCode()}",
+          senderId = currentUserId,
+          senderName = currentDisplayName(),
+          memberUids = stealth.memberUids,
+          text = cleanText,
+          createdAt = com.google.firebase.Timestamp.now(),
+        )
+      _stealthRoomMessages.value = _stealthRoomMessages.value + msg
+      maybeReplyWithStealthChat(cleanText)
+      return
+    }
+
+    val room = activeRoom.value ?: return
+    if (room.status !in listOf("playing", "finished")) return
+    viewModelScope.launch {
+      val res =
+        onlineRepo.sendRoomMessage(
+          roomCode = room.id,
+          senderName = currentDisplayName(),
+          memberUids = room.memberUids,
+          text = cleanText,
+        )
+      res.onFailure { _errorMessage.value = it.localizedMessage ?: "Failed to send message" }
+    }
+  }
+
+  fun addFriend(uid: String, name: String, flag: String, avatarIndex: Int, elo: Int) {
+    val cleanUid =
+      uid.trim().ifBlank {
+        "player_${name.lowercase().replace(Regex("[^a-z0-9]"), "_")}"
+      }
+    if (cleanUid == currentUserId) return
+    val record =
+      FriendRecord(
+        uid = cleanUid,
+        name = name.trim().take(24).ifBlank { "Player" },
+        flag = flag.ifBlank { "🇮🇳" },
+        avatarIndex = avatarIndex,
+        elo = elo,
+      )
+    viewModelScope.launch {
+      prefsRepo.addOrUpdateFriend(record)
+      onlineRepo.saveFriend(record)
+    }
+  }
+
+  fun addCurrentOpponentAsFriend() {
+    val room = activeRoom.value ?: return
+    val oppUid = room.opponentUid(currentUserId)
+    if (oppUid.isBlank() || oppUid == currentUserId) return
+    val oppName = room.opponentName(currentUserId)
+    val persona = activeStealthPersona?.takeIf { it.uid == oppUid }
+    addFriend(
+      uid = oppUid,
+      name = oppName,
+      flag = persona?.flag ?: "🌍",
+      avatarIndex = persona?.avatarIndex ?: (abs(oppName.hashCode()) % 8),
+      elo = persona?.elo?.toInt() ?: 1040,
+    )
+  }
+
+  fun removeFriend(friendUid: String) {
+    viewModelScope.launch {
+      prefsRepo.removeFriend(friendUid)
+      onlineRepo.removeFriend(friendUid)
+    }
+  }
+
+  fun selectDirectChatPeer(peerUid: String?) {
+    _activeChatPeerUid.value = peerUid
+  }
+
+  fun sendDirectMessage(friend: FriendRecord, rawText: String) {
+    val cleanText = rawText.trim().take(240)
+    if (cleanText.isEmpty()) return
+
+    val senderName = currentDisplayName()
+    val now = System.currentTimeMillis()
+    if (isSimulatedOrLocalPeer(friend.uid)) {
+      viewModelScope.launch {
+        prefsRepo.addDirectMessage(
+          DirectMessageRecord(
+            id = "dm_${now}_${cleanText.hashCode()}",
+            friendUid = friend.uid,
+            senderId = currentUserId,
+            senderName = senderName,
+            text = cleanText,
+            timestampMs = now,
+          )
+        )
+        if (friend.uid.startsWith("op_")) {
+          scheduleStealthDirectReply(friend, cleanText)
+        }
+      }
+    } else {
+      viewModelScope.launch {
+        val res =
+          onlineRepo.sendDirectMessage(
+            peerUid = friend.uid,
+            senderName = senderName,
+            text = cleanText,
+          )
+        res.onFailure { _errorMessage.value = it.localizedMessage ?: "Could not send message" }
+      }
+    }
+  }
+
+  fun challengeFriendToMatch(friend: FriendRecord, onRoomEntered: (String) -> Unit) {
+    val persona = STEALTH_PERSONAS.firstOrNull { it.uid == friend.uid }
+    if (persona != null) {
+      val code = InviteLinks.generateRoomCode()
+      clearStealthMatchState()
+      startStealthOnlineMatch(
+        roomCode = code,
+        allowFlying = settings.value.allowFlying,
+        preferredPersona = persona,
+        localIsHost = Random.nextBoolean(),
+      )
+      onRoomEntered(code)
+      return
+    }
+
+    createFriendRoom { code ->
+      if (!isSimulatedOrLocalPeer(friend.uid)) {
+        viewModelScope.launch {
+          onlineRepo.sendDirectMessage(
+            peerUid = friend.uid,
+            senderName = currentDisplayName(),
+            text = "Let's play Mills! Join my room: $code",
+          )
+        }
+      }
+      onRoomEntered(code)
+    }
+  }
+
+  private fun isSimulatedOrLocalPeer(uid: String): Boolean {
+    return uid.startsWith("op_") ||
+      uid.startsWith("bot_") ||
+      uid.startsWith("local_") ||
+      uid.startsWith("recent_") ||
+      uid.startsWith("player_")
+  }
+
   fun requestRematch() {
     val stealth = _stealthRoom.value
     if (stealth != null) {
@@ -497,7 +798,9 @@ class OnlineMillsViewModel(
     matchmakingFallbackJob?.cancel()
     stealthTurnJob?.cancel()
     stealthEmoteJob?.cancel()
+    stealthChatReplyJob?.cancel()
     _stealthRoom.value = null
+    _stealthRoomMessages.value = emptyList()
     activeStealthPersona = null
   }
 
@@ -571,6 +874,7 @@ class OnlineMillsViewModel(
 
     _activeRoomId.value = null
     _onlineSelectedIndex.value = null
+    _stealthRoomMessages.value = emptyList()
     _stealthRoom.value = initialRoom
     _soundCues.tryEmit(SoundCue.PLACE)
 
@@ -729,6 +1033,79 @@ class OnlineMillsViewModel(
             else -> if (Random.nextBoolean()) "😅" else "👏"
           }
         _stealthRoom.value = latest.copy(lastEmote = reply, lastEmoteBy = persona.uid)
+      }
+  }
+
+  private fun maybeReplyWithStealthChat(userText: String) {
+    val persona = activeStealthPersona ?: return
+    val currentRoom = _stealthRoom.value ?: return
+    val lower = userText.lowercase()
+    val replyText =
+      when {
+        "luck" in lower || "gl" in lower || "hi" in lower || "hello" in lower || "namaste" in lower ->
+          listOf("Good luck! Let's have a great match 👋", "Hey! Best of luck!", "Hi! Ready when you are 🙂").random()
+        "mill" in lower || "nice" in lower || "good" in lower || "great" in lower ->
+          listOf("Thanks! Good move on your side too 👏", "Appreciate it!", "Haha thanks, watching the corners!").random()
+        "rematch" in lower || "again" in lower ->
+          listOf("Sure, let's play another one!", "Always down for a rematch 🤝").random()
+        "friend" in lower || "add" in lower ->
+          "Sure! Tap Add Friend anytime 👍"
+        else ->
+          listOf("Good game!", "Nice strategy!", "Thinking carefully on this turn 🤔", "Well played!").random()
+      }
+
+    stealthChatReplyJob?.cancel()
+    stealthChatReplyJob =
+      viewModelScope.launch {
+        delay(1_100L + Random.nextLong(1_200L))
+        val latest = _stealthRoom.value ?: return@launch
+        if (latest.id != currentRoom.id) return@launch
+        val replyMsg =
+          RoomChatMessage(
+            id = "s_${System.currentTimeMillis()}_${replyText.hashCode()}",
+            senderId = persona.uid,
+            senderName = persona.name,
+            memberUids = latest.memberUids,
+            text = replyText,
+            createdAt = com.google.firebase.Timestamp.now(),
+          )
+        _stealthRoomMessages.value = _stealthRoomMessages.value + replyMsg
+      }
+  }
+
+  private fun scheduleStealthDirectReply(friend: FriendRecord, userText: String) {
+    val lower = userText.lowercase()
+    val reply =
+      when {
+        "play" in lower || "match" in lower || "game" in lower || "rematch" in lower ->
+          "I'm online now! Tap Challenge whenever you're ready 🎯"
+        "hi" in lower || "hello" in lower || "hey" in lower || "namaste" in lower ->
+          "Hey ${currentDisplayName()}! Up for a quick game of Mills?"
+        "gg" in lower || "good" in lower || "nice" in lower ->
+          "GG! That last mill was super close 😄"
+        else ->
+          listOf(
+            "Got your message! Let's play Mills soon 👋",
+            "Always ready for a 9 Men's Morris match!",
+            "Nice! Catch you on the board 👍",
+          ).random()
+      }
+
+    stealthDirectReplyJob?.cancel()
+    stealthDirectReplyJob =
+      viewModelScope.launch {
+        delay(1_200L + Random.nextLong(1_100L))
+        val now = System.currentTimeMillis()
+        prefsRepo.addDirectMessage(
+          DirectMessageRecord(
+            id = "dm_rep_${now}_${reply.hashCode()}",
+            friendUid = friend.uid,
+            senderId = friend.uid,
+            senderName = friend.name,
+            text = reply,
+            timestampMs = now,
+          )
+        )
       }
   }
 
@@ -892,11 +1269,27 @@ class OnlineMillsViewModel(
   private fun checkAndRecordOfflineCompletion(state: GameState) {
     if (!state.isGameOver || offlineMatchRecorded) return
     offlineMatchRecorded = true
-    if (state.isDraw) return
     val isVsAi = state.gameMode == GameMode.VS_AI
-    val humanWon = state.winner == state.humanPlayer
+    val humanWon = !state.isDraw && state.winner == state.humanPlayer
+    val opponentElo =
+      when (state.aiDifficulty) {
+        AiDifficulty.EASY -> 900.0
+        AiDifficulty.MEDIUM -> 1040.0
+        AiDifficulty.HARD -> 1220.0
+      }
     viewModelScope.launch {
-      prefsRepo.recordMatchResult(isVsAi = isVsAi, humanWon = humanWon)
+      prefsRepo.recordDetailedMatch(
+        isOnline = false,
+        isVsAi = isVsAi,
+        aiDifficulty = if (isVsAi) state.aiDifficulty else null,
+        humanWon = humanWon,
+        isDraw = state.isDraw,
+        opponentUid = if (isVsAi) "bot_${state.aiDifficulty.name.lowercase()}" else "local_p2",
+        opponentName = if (isVsAi) "Bot (${state.aiDifficulty.label})" else "Local Player 2",
+        opponentFlag = if (isVsAi) "🤖" else settings.value.countryFlag,
+        opponentAvatarIndex = if (isVsAi) 4 else 2,
+        opponentElo = opponentElo,
+      )
     }
   }
 

@@ -3,6 +3,9 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.BoardSkin
+import com.example.data.DirectMessageRecord
+import com.example.data.FriendRecord
 import com.example.data.MillsSettings
 import com.example.data.PreferencesRepository
 import com.example.game.AiDifficulty
@@ -198,11 +201,27 @@ class OfflineMillsViewModel(
   private fun checkAndRecordCompletion(state: GameState) {
     if (!state.isGameOver || matchRecorded) return
     matchRecorded = true
-    if (state.isDraw) return
     val isVsAi = state.gameMode == GameMode.VS_AI
-    val humanWon = state.winner == state.humanPlayer
+    val humanWon = !state.isDraw && state.winner == state.humanPlayer
+    val opponentElo =
+      when (state.aiDifficulty) {
+        AiDifficulty.EASY -> 900.0
+        AiDifficulty.MEDIUM -> 1040.0
+        AiDifficulty.HARD -> 1220.0
+      }
     viewModelScope.launch {
-      prefsRepo.recordMatchResult(isVsAi = isVsAi, humanWon = humanWon)
+      prefsRepo.recordDetailedMatch(
+        isOnline = false,
+        isVsAi = isVsAi,
+        aiDifficulty = if (isVsAi) state.aiDifficulty else null,
+        humanWon = humanWon,
+        isDraw = state.isDraw,
+        opponentUid = if (isVsAi) "bot_${state.aiDifficulty.name.lowercase()}" else "local_p2",
+        opponentName = if (isVsAi) "Bot (${state.aiDifficulty.label})" else "Local Player 2",
+        opponentFlag = if (isVsAi) "🤖" else settings.value.countryFlag,
+        opponentAvatarIndex = if (isVsAi) 4 else 2,
+        opponentElo = opponentElo,
+      )
     }
   }
 
@@ -222,11 +241,75 @@ class OfflineMillsViewModel(
     viewModelScope.launch { prefsRepo.setCountryFlag(flag) }
   }
 
+  fun setAvatarIndex(index: Int) {
+    viewModelScope.launch { prefsRepo.setAvatarIndex(index) }
+  }
+
+  fun setMatchStake(stake: Int) {
+    viewModelScope.launch { prefsRepo.setMatchStake(stake) }
+  }
+
   fun claimBonusCoins() {
     viewModelScope.launch { prefsRepo.addCoins(25) }
   }
 
+  fun claimDailyStreak() {
+    viewModelScope.launch { prefsRepo.claimDailyStreak() }
+  }
+
+  fun claimFreeCoins() {
+    viewModelScope.launch { prefsRepo.claimFreeCoins() }
+  }
+
+  fun unlockProWithCoins() {
+    viewModelScope.launch { prefsRepo.unlockProWithCoins() }
+  }
+
+  fun selectOrBuyBoardSkin(skin: BoardSkin) {
+    viewModelScope.launch { prefsRepo.selectOrBuyBoardSkin(skin) }
+  }
+
   fun cycleThemeMode() {
     viewModelScope.launch { prefsRepo.cycleThemeMode(settings.value.darkThemeOverride) }
+  }
+
+  fun addFriend(uid: String, name: String, flag: String, avatarIndex: Int, elo: Int) {
+    val cleanUid =
+      uid.trim().ifBlank {
+        "player_${name.lowercase().replace(Regex("[^a-z0-9]"), "_")}"
+      }
+    viewModelScope.launch {
+      prefsRepo.addOrUpdateFriend(
+        FriendRecord(
+          uid = cleanUid,
+          name = name,
+          flag = flag,
+          avatarIndex = avatarIndex,
+          elo = elo,
+        )
+      )
+    }
+  }
+
+  fun removeFriend(friendUid: String) {
+    viewModelScope.launch { prefsRepo.removeFriend(friendUid) }
+  }
+
+  fun sendDirectMessage(friend: FriendRecord, text: String) {
+    val clean = text.trim().take(240)
+    if (clean.isEmpty()) return
+    val now = System.currentTimeMillis()
+    viewModelScope.launch {
+      prefsRepo.addDirectMessage(
+        DirectMessageRecord(
+          id = "loc_${now}_${clean.hashCode()}",
+          friendUid = friend.uid,
+          senderId = "local",
+          senderName = settings.value.localPlayerName,
+          text = clean,
+          timestampMs = now,
+        )
+      )
+    }
   }
 }
