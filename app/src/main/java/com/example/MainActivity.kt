@@ -38,6 +38,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.signOut
 import com.example.ui.theme.MillsTheme
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -97,16 +98,24 @@ private fun AppContent(
   val scope = rememberCoroutineScope()
   val credentialManager = remember(context) { CredentialManager.create(context) }
 
-  var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-  DisposableEffect(Unit) {
-    val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
-    Firebase.auth.addAuthStateListener(listener)
-    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+  val firebaseReady = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
+
+  var currentUser by remember {
+    mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+  }
+  DisposableEffect(firebaseReady) {
+    if (!firebaseReady) {
+      onDispose {}
+    } else {
+      val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
+      Firebase.auth.addAuthStateListener(listener)
+      onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
   }
 
   // Silent background check only; never blocks Home or Offline play!
-  LaunchedEffect(Unit) {
-    if (currentUser == null) {
+  LaunchedEffect(firebaseReady) {
+    if (firebaseReady && currentUser == null) {
       attemptAutoSignIn(
         context = context,
         credentialManager = credentialManager,
@@ -121,7 +130,11 @@ private fun AppContent(
   if (user == null) {
     OfflineOnlyShell(
       pendingInviteCode = pendingInviteCode,
-      onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+      onAuthSuccess = {
+        if (firebaseReady) {
+          currentUser = Firebase.auth.currentUser
+        }
+      },
     )
   } else {
     val uid = user.uid
