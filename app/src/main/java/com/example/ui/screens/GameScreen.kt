@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
@@ -73,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,9 +109,11 @@ import com.example.ui.theme.LocalMillsBackgroundBrush
 import com.example.ui.theme.MillGoldGlow
 import com.example.ui.theme.ObsidianPieceBase
 import com.example.ui.theme.ObsidianPieceHighlight
+import com.example.util.AppShareHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 private val QUICK_EMOTES = listOf("👋", "👏", "🔥", "🤝", "😅")
 private val ROOM_QUICK_CHATS = listOf("Good luck!", "Nice mill!", "Well played!", "Rematch?", "Add friend?")
@@ -480,7 +484,10 @@ private fun WaitingForFriendCard(
 ) {
   val context = LocalContext.current
   val clipboard = LocalClipboardManager.current
+  val scope = rememberCoroutineScope()
   var copiedNotice by remember { mutableStateOf(false) }
+  var isSharingApk by remember { mutableStateOf(false) }
+  var apkShareError by remember { mutableStateOf<String?>(null) }
 
   LaunchedEffect(copiedNotice) {
     if (copiedNotice) {
@@ -566,7 +573,7 @@ private fun WaitingForFriendCard(
         Text(
           text =
             if (copiedNotice) "Invite message copied to clipboard!"
-            else "Share this invite so your friend can join directly:",
+            else "Share this room code or send the app APK directly to your friend:",
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center,
@@ -582,6 +589,15 @@ private fun WaitingForFriendCard(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(10.dp),
+          )
+        }
+
+        if (apkShareError != null) {
+          Text(
+            text = apkShareError.orEmpty(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
           )
         }
 
@@ -604,6 +620,42 @@ private fun WaitingForFriendCard(
           )
           Spacer(modifier = Modifier.size(8.dp))
           Text("Send Invite Link")
+        }
+
+        OutlinedButton(
+          onClick = {
+            if (!isSharingApk) {
+              isSharingApk = true
+              apkShareError = null
+              scope.launch {
+                val res =
+                  AppShareHelper.shareInstalledAppApk(
+                    context = context,
+                    playerName = playerName,
+                    roomCode = room.id,
+                  )
+                isSharingApk = false
+                if (res.isFailure) {
+                  apkShareError = res.exceptionOrNull()?.localizedMessage ?: "Unable to share APK."
+                }
+              }
+            }
+          },
+          enabled = !isSharingApk,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("share_apk_button"),
+        ) {
+          if (isSharingApk) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+          } else {
+            Icon(
+              imageVector = Icons.Filled.InstallMobile,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+          }
+          Spacer(modifier = Modifier.size(8.dp))
+          Text(if (isSharingApk) "Preparing App APK..." else "Send App APK (New Friend)")
         }
 
         OutlinedButton(

@@ -28,7 +28,6 @@ sealed interface UiState<out T> {
 
 object InviteLinks {
   private const val ROOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-  const val WEB_BASE_URL = "https://mills.aistudio.app/join"
   const val SCHEME_BASE_URL = "millsplay://join"
 
   fun generateRoomCode(): String {
@@ -41,7 +40,7 @@ object InviteLinks {
 
   fun buildShareMessage(playerName: String, roomCode: String): String {
     val cleanName = playerName.trim().ifBlank { "Player" }
-    return "Hi 👋 Let's play Mills together! In the game I'm $cleanName.\n$WEB_BASE_URL?room=$roomCode\nRoom Code: $roomCode"
+    return "Hi 👋 Let's play Mills together! In the game I'm $cleanName.\nTap to join (Mills installed): $SCHEME_BASE_URL?room=$roomCode\nOr open Mills -> Play Online -> Room Code: $roomCode"
   }
 
   fun extractRoomCode(rawInput: String): String? {
