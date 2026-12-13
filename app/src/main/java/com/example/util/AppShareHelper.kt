@@ -1,5 +1,6 @@
 package com.example.util
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -53,10 +54,11 @@ object AppShareHelper {
           putExtra(Intent.EXTRA_STREAM, uri)
           putExtra(Intent.EXTRA_SUBJECT, "Mills Game APK")
           putExtra(Intent.EXTRA_TEXT, note)
+          clipData = ClipData.newRawUri("Mills.apk", uri)
           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
       val chooser = Intent.createChooser(shareIntent, "Send Mills App APK")
-      chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
       context.startActivity(chooser)
     }
   }

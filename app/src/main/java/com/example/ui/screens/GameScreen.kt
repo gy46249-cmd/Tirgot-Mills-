@@ -608,7 +608,7 @@ private fun WaitingForFriendCard(
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, shareMessage)
               }
-            context.startActivity(Intent.createChooser(sendIntent, "Invite friend to Mills"))
+            context.startActivity(Intent.createChooser(sendIntent, "Share Room Code"))
           },
           shape = RoundedCornerShape(14.dp),
           modifier = Modifier.fillMaxWidth().height(48.dp).testTag("share_invite_button"),
@@ -619,7 +619,7 @@ private fun WaitingForFriendCard(
             modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.size(8.dp))
-          Text("Send Invite Link")
+          Text("Share Room Code")
         }
 
         OutlinedButton(

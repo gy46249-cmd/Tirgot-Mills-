@@ -40,7 +40,7 @@ object InviteLinks {
 
   fun buildShareMessage(playerName: String, roomCode: String): String {
     val cleanName = playerName.trim().ifBlank { "Player" }
-    return "Hi 👋 Let's play Mills together! In the game I'm $cleanName.\nTap to join (Mills installed): $SCHEME_BASE_URL?room=$roomCode\nOr open Mills -> Play Online -> Room Code: $roomCode"
+    return "Hi 👋 Let's play Mills together! In the game I'm $cleanName.\nOpen Mills -> Play Online -> Enter Room Code: $roomCode"
   }
 
   fun extractRoomCode(rawInput: String): String? {

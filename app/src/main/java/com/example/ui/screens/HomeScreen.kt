@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
@@ -65,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -1072,10 +1074,23 @@ private fun PlayOnlineSheet(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        val clipboard = LocalClipboardManager.current
         OutlinedTextField(
           value = codeText,
           onValueChange = { codeText = it },
-          placeholder = { Text("Paste friend link or room code") },
+          placeholder = { Text("Paste friend message or room code") },
+          trailingIcon = {
+            IconButton(
+              onClick = {
+                val clip = clipboard.getText()?.text.orEmpty()
+                if (clip.isNotBlank()) {
+                  codeText = com.example.data.InviteLinks.extractRoomCode(clip) ?: clip
+                }
+              },
+            ) {
+              Icon(Icons.Filled.ContentPaste, contentDescription = "Paste room code")
+            }
+          },
           singleLine = true,
           shape = RoundedCornerShape(14.dp),
           modifier = Modifier.weight(1f),
